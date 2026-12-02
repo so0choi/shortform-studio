@@ -13,17 +13,18 @@ node scripts/release.mjs --publish       # 2) 만들고 GitHub 에 올리기 (gh
 ## 순서
 
 1. **코드를 다 고치고** `app/` 에서 `npm run build` 와 `npm test` 가 통과하는지 확인합니다. `node --test scripts/update.integration.test.mjs` 도 돌려 보세요(업데이터 시험, 약 10초).
-2. 드라이 런: `node scripts/release.mjs [--version 20261201] [--notes "바뀐 점 한 줄"]`
-   - 버전을 안 주면 오늘 날짜(`YYYYMMDD`), 같은 날 또 올리면 `.2`, `.3` … 이 붙습니다. 정해진 버전은 `app/VERSION` 에 기록됩니다(커밋하세요).
+2. 드라이 런: `node scripts/release.mjs [--version 4] [--notes "바뀐 점 한 줄"]`
+   - 버전은 `v3`, `v4` … 같은 **번호**입니다. 안 주면 `app/VERSION` 의 번호 + 1 이고, `--version 4` 나 `--version v4` 로 직접 정할 수도 있습니다. `app/VERSION` 에는 번호만(`4`) 적히고, `--publish` 로 올린 뒤에만 바뀝니다(커밋하세요).
+   - 첫 v3 처럼 지금 `app/VERSION` 이 예전 날짜(`20261202`)면 자동으로 정할 수 없으니 `--version 3` 을 꼭 줍니다. 업데이터는 "같은지"만 비교하므로 날짜 → 번호로 바뀌어도 수강생 PC 는 정상으로 업데이트됩니다.
    - 만들어지는 것 (`dist/`):
-     - `program-<버전>.zip` — 자동 업데이트가 받는 프로그램. `node_modules`·`.next*`·`demo`·`.env*` 는 빠집니다.
+     - `program-v<번호>.zip` — 자동 업데이트가 받는 프로그램. `node_modules`·`.next*`·`demo`·`.env*` 는 빠집니다.
      - `latest.json` — `{ version, file, size, sha256, notes, minUpdater? , message? }`
-     - `숏폼스튜디오_<버전>.zip` — **전체 배포판**. 실행기 + 안내 + `app`(예시 자료 `app/demo` 포함).
+     - `숏폼스튜디오_v<번호>.zip` — **전체 배포판**. 실행기 + 안내 + `app`(예시 자료 `app/demo` 포함).
    - 스크립트가 만든 zip 을 다시 읽어 이름(NFC)·UTF-8 표시·CRC 를 확인하고, 맥에서는 `ditto -x -k` 로 풀어 봅니다. 문제가 있으면 멈춥니다.
 3. 변경을 커밋하고 push 합니다(`app/VERSION` 포함). **예시 자료(`app/demo`)는 절대 git 에 넣지 않습니다** — `.gitignore` 로 막혀 있으니 풀지 마세요. 예시 자료는 전체 배포판(드라이브)에만 들어갑니다.
-4. 올리기: `node scripts/release.mjs --publish` (= `gh release create v<버전> dist/program-<버전>.zip dist/latest.json --repo so0choi/shortform-studio`). 대상 저장소는 `app/release.json` 의 `repo` 입니다.
+4. 올리기: `node scripts/release.mjs --publish` (= `gh release create v<번호> dist/program-v<번호>.zip dist/latest.json --repo so0choi/shortform-studio`). 대상 저장소는 `app/release.json` 의 `repo` 입니다.
    - 올리고 나면 수강생이 다음에 실행 파일을 켤 때 자동으로 받아 갑니다.
-5. 전체 배포판 `숏폼스튜디오_<버전>.zip` 은 **구글 드라이브로 직접** 나눠 줍니다(신규 수강생·자동 업데이트를 못 받는 사람용).
+5. 전체 배포판 `숏폼스튜디오_v<번호>.zip` 은 **구글 드라이브로 직접** 나눠 줍니다(신규 수강생·자동 업데이트를 못 받는 사람용).
 
 ## 큰 변경 (자동 업데이트로는 못 받는 경우)
 

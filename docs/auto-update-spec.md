@@ -72,14 +72,14 @@ Node ESM, npm 의존성 0개, 맥·윈도우 공통. 실행기가 서버를 켜�
 - .bat 은 UTF-8 + CRLF 와 따옴표 규칙 유지. osascript 금지. 맥에서 python3·git 호출 금지.
 
 ## R7. 릴리스 스크립트 `ROOT/scripts/release.mjs` (Node, 의존성 0, 프로그램 zip 에는 안 들어감)
-- `app/VERSION` 을 읽는다. `--version` 으로 지정하거나 자동(YYYYMMDD, 같은 날이면 .2/.3). VERSION 에 기록.
+- `app/VERSION` 을 읽는다. 버전은 번호(1, 2, 3 …). `--version 3`/`v3` 으로 지정하거나 자동(지금 번호 + 1; 지금이 날짜 버전이면 지정 필수). 파일·태그 이름은 `v<번호>`. `--publish` 성공 뒤에만 VERSION 에 기록.
 - `ROOT/dist/` 에 만든다:
-  - `program-<ver>.zip`: `app/` 에서 node_modules, .next*, .node, demo, .installed, .env*, *.tsbuildinfo, .DS_Store 제외 + `root/` 아래에 CLAUDE.md 와 안내 html.
+  - `program-v<번호>.zip`: `app/` 에서 node_modules, .next*, .node, demo, .installed, .env*, *.tsbuildinfo, .DS_Store 제외 + `root/` 아래에 CLAUDE.md 와 안내 html.
   - `latest.json`.
-  - 수강생 전체 배포판 `숏폼스튜디오_<ver>.zip`: 실행기 + CLAUDE.md + 안내 html + app(app/demo 포함, 빌드 결과물 제외). 구글 드라이브로 직접 나눠 주는 용도.
+  - 수강생 전체 배포판 `숏폼스튜디오_v<번호>.zip`: 실행기 + CLAUDE.md + 안내 html + app(app/demo 포함, 빌드 결과물 제외). 구글 드라이브로 직접 나눠 주는 용도.
 - zip 규칙: UTF-8 플래그, 모든 이름 NFC, 실행기 실행 권한 유지(external attrs 의 unix mode).
 - 검증: 만든 zip 을 ziplib 로 다시 읽어 이름·CRC 확인. 맥에서는 `ditto -x -k` 로 임시 폴더에 풀어 보기.
-- `--publish`: `gh release create v<ver> dist/program-<ver>.zip dist/latest.json --repo <repo> --title ... --notes ...`. 없으면 만들기만(dry run). **이 작업 중에는 절대 --publish 를 실행하지 않는다.**
+- `--publish`: `gh release create v<번호> dist/program-v<번호>.zip dist/latest.json --repo <repo> --title ... --notes ...`. 없으면 만들기만(dry run). **이 작업 중에는 절대 --publish 를 실행하지 않는다.**
 
 ## R8. 문서
 - `ROOT/CLAUDE.md`(수강생 Claude 안내) 추가: 자동 업데이트 동작, 기록 파일 `업데이트기록.txt`, `.no-update`, 새 폴더 이름과 `.runtime` 위치, 문제 해결 표(업데이트 실패 → 기록 파일 읽기 / "새 버전이 있어요, 다시 받아 주세요" 안내).
