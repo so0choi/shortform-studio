@@ -1,0 +1,60 @@
+# 윈도우 자동 검사 (강사용). GitHub 의 윈도우 컴퓨터에서 실제 실행 파일(실행하기 (윈도우).bat)로
+# 처음 설치 → [업데이트] 버튼 → 새 버전으로 다시 켜지기까지 확인한다. 아무것도 배포하지 않는다.
+# 결과: GitHub 저장소 → Actions 탭 → "윈도우 검사"
+name: 윈도우 검사
+
+on:
+  workflow_dispatch: # Actions 탭에서 [Run workflow] 로 직접 돌리기
+  push:
+    branches: [main]
+    paths:
+      - '실행하기 (윈도우).bat'
+      - 'app/scripts/**'
+      - 'app/lib/**'
+      - 'app/app/**'
+      - 'app/components/**'
+      - 'app/package*.json'
+      - 'scripts/**'
+      - '.github/workflows/windows.yml'
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: 단위·업데이터 시험 (윈도우)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: 단위 시험 (app)
+        working-directory: app
+        run: npm test
+      - name: 업데이터 통합 시험 (폴더 맞바꾸기 등)
+        run: node --test scripts/update.integration.test.mjs
+
+  launcher:
+    name: 실행 파일 설치 → 업데이트 버튼 (윈도우)
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: 실행 파일로 설치하고 [업데이트] 버튼 확인
+        # --hide-node: 컴퓨터에 깔린 Node 를 숨겨 실행 파일이 전용 Node 를 받는 길까지 확인한다
+        run: node scripts/launcher-e2e.mjs --work "$env:RUNNER_TEMP\e2e" --hide-node
+      - name: 기록 올리기 (실패했을 때 원인 보기)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-logs
+          path: |
+            ${{ runner.temp }}/e2e/launcher.log
+            ${{ runner.temp }}/e2e/홍아린 AI 시험 폴더/숏폼스튜디오/업데이트기록.txt
+          if-no-files-found: ignore

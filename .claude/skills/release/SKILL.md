@@ -78,9 +78,15 @@ push 와 GitHub 공개는 되돌리기 어려운 바깥 작업이다. 아래를 
 
 ```bash
 git push origin main
+# (실행 파일·app 을 바꿨다면) 윈도우 검사가 끝날 때까지 기다린다 — 아래 설명
 node scripts/release.mjs [--version N] --publish --notes "<노트>"
 git add app/VERSION && git commit -m "release: vN" && git push origin main
 ```
+
+push 하면 GitHub Actions 의 **윈도우 검사**(`.github/workflows/windows.yml`)가 실제 윈도우에서 실행 파일로 설치 → [업데이트] 버튼까지 돌려 본다(15~30분). `실행하기 (윈도우).bat`, `app/` 의 코드·스크립트, `scripts/` 가 바뀐 push 에서만 돈다.
+- `gh run list --repo <repo> --workflow windows.yml --limit 1` 로 이번 커밋의 검사를 찾고, `gh run watch <id> --repo <repo> --exit-status` 를 백그라운드로 돌려 끝나기를 기다린다.
+- 실패하면 **올리지 않는다.** `gh run view <id> --repo <repo> --log-failed` 로 원인을 보고 사용자에게 알린다.
+- 이번 변경이 검사 대상이 아니라 검사가 돌지 않았으면 그대로 올린다.
 
 `--publish` 가 실패하면 3번째 줄은 하지 않는다(`app/VERSION` 이 안 바뀐다). 원인을 보고한다.
 
