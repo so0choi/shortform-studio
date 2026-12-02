@@ -2,7 +2,7 @@
 // 에이전트는 Higgsfield 로 이미지·영상·음성을 직접 만들고, 받은 결과를 이 도구들로 내려받고·편집한다.
 // 주소: POST /api/tool  {"op":"…", …}
 import fs from 'fs/promises';
-import { tool, toolEnv, filterPath, ffCwd, unzipList, unzipPrint, unzipExtract } from './platform';
+import { IS_WIN, tool, toolEnv, filterPath, ffCwd, unzipList, unzipPrint, unzipExtract } from './platform';
 import path from 'path';
 import { execFile } from 'child_process';
 import type { Progress } from './jobs';
@@ -45,8 +45,16 @@ const probeSeconds = (file: string) =>
     execFile(tool('ffprobe'), ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], (e, out) => resolve(e ? 0 : Number(out) || 0));
   });
 
+// 윈도우에서는 curl 의 명령줄(-d '…')에 넣은 한글이 CP949 로 바뀌어 깨진다 (예: "스킬 찾기" → "��ų ã��").
+// printf 는 Bash 안에서 바로 실행돼 UTF-8 그대로 넘어가므로, 내용을 printf → 파이프(@-)로 보낸다.
+// (서버도 CP949 를 되살리지만 이모지처럼 CP949 에 없는 글자는 못 살리므로, 처음부터 깨지지 않게 보낸다.)
+const TOOL_CALL = IS_WIN
+  ? `printf '%s' '{"op":"…", …}' | curl -s -m 590 -X POST http://localhost:3000/api/tool -H 'content-type: application/json; charset=utf-8' --data-binary @-
+**윈도우라서 꼭 이 모양(printf … | curl … --data-binary @-)으로 불러.** curl 의 -d 에 한글을 넣으면 글자가 깨져.`
+  : `curl -s -m 590 -X POST http://localhost:3000/api/tool -H 'content-type: application/json' -d '{"op":"…", …}'`;
+
 export const TOOL_GUIDE = `편집 도구는 Bash 로 이렇게 불러 (오래 걸릴 수 있으니 Bash timeout 은 600000 으로):
-curl -s -m 590 -X POST http://localhost:3000/api/tool -H 'content-type: application/json' -d '{"op":"…", …}'
+${TOOL_CALL}
 결과는 {"ok":true|false,"message":"…","files":[{"name","path","kind","duration"}]} 이야. 파일 경로는 항상 전체 경로(/Users/…)로 줘.
 
 - {"op":"save","url":"https://…","name":"컷1"}  Higgsfield 가 만든 이미지·영상·음성 주소를 이 Mac 의 완성본 폴더에 내려받음. **만든 것은 반드시 이걸로 내려받아야** 사용자에게 보여 주고 편집에 쓸 수 있어. name 은 확장자 없이 (예: "캐릭터_컷1", "클링_컷3", "나레이션").

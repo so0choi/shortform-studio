@@ -1,7 +1,7 @@
 // 에이전트 두뇌: Claude(Opus 5.5)가 Higgsfield 도구를 직접 쥐고, 이 Mac 의 편집 도구를 불러 가며 스스로 일한다.
 // 예전 방식(글만 쓰고 정해진 동작만 실행)과 달리, 대화 맥락을 기억하고(세션 이어가기) 상황에 맞게 판단한다.
 import fs from 'fs/promises';
-import { findClaude, toolEnv, promptFile, slashPaths } from './platform';
+import { IS_WIN, findClaude, toolEnv, promptFile, slashPaths } from './platform';
 import { agentModel } from './status';
 import path from 'path';
 import os from 'os';
@@ -398,7 +398,7 @@ export async function runAgent(messages: Msg[], progress: Progress): Promise<Rep
     '-p',
     '--model', await agentModel(),
     '--system-prompt-file', promptFile(withHiggsfieldKey(slashPaths(SYSTEM), hfKey)),
-    '--allowedTools', [...HF.map((t) => withHiggsfieldKey(t, hfKey)),'Bash(curl:*)', 'Bash(ls:*)', 'Bash(ffprobe:*)', 'Read', 'Glob', 'Grep'].join(','),
+    '--allowedTools', [...HF.map((t) => withHiggsfieldKey(t, hfKey)),'Bash(curl:*)', ...(IS_WIN ? ['Bash(printf:*)'] : []), 'Bash(ls:*)', 'Bash(ffprobe:*)', 'Read', 'Glob', 'Grep'].join(','),
     '--disallowedTools', 'Edit,Write,NotebookEdit,WebFetch,WebSearch,Task',
     '--add-dir', STUDIO_PATH,
     '--disable-slash-commands',
