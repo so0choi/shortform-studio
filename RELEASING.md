@@ -5,6 +5,8 @@
 
 ## 한눈에
 
+Claude Code 에서 **"업데이트 배포해줘"** (또는 `/release`) 라고 하면 아래 순서를 전부 대신 합니다(`.claude/skills/release/SKILL.md`). push·공개 전에는 꼭 확인을 받습니다.
+
 ```bash
 node scripts/release.mjs                 # 1) 만들기만 (드라이 런) — dist/ 에 세 가지가 생김
 node scripts/release.mjs --publish       # 2) 만들고 GitHub 에 올리기 (gh 필요)
