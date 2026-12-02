@@ -11,7 +11,7 @@ import { GUIDE_DIR, HOME, OUT_DIR, PLAN_DIR, STUDIO_PATH, UPLOAD_DIR, exists, ty
 import { attach } from './engine';
 import { updateProject, loadProject } from './project';
 import { TOOL_GUIDE } from './tools';
-import { insideStudio, resolveAttachPath, parseAgentJson } from './pathSafe';
+import { insideStudio, resolveAttachPath, parseAgentJson, droppedFilesNotice } from './pathSafe';
 import { higgsfieldKey, withHiggsfieldKey } from './connect';
 
 export const AGENT_MODEL = process.env.SHORTS_AGENT_MODEL || 'claude-opus-5-5';
@@ -306,6 +306,9 @@ const SYSTEM = `너는 "홍아린" — 숏폼(릴스·쇼츠) 제작을 도와�
 - 버튼만 눌러도 진행할 수 있게, 답마다 그 시점의 선택지를 chips 로 줘 (최대 6개, 각 20자 안쪽). 글로 답해야만 하는 열린 질문은 피하고 추천안을 버튼으로 제시해.
 - 사용자가 한두 단어로 답하면 네가 바로 앞에서 한 질문의 대답이야.
 - 사용자에게 보여 줄 파일(이미지·영상·음성)은 답 끝의 files 에 전체 경로로 넣어. 그래야 채팅에 말풍선으로 나오고 저장할 수 있어. 주소(URL)만 말하지 마.
+  - ${STUDIO_PATH} 안의 파일이면 **어느 폴더에 있든**(완성본·받은파일·시연·작업 등) 경로만 넣으면 보여. 보여 주려고 파일을 복사·이동하지 마. 경로는 Glob 이나 ls 로 찾은 실제 경로를 **글자 그대로** 옮겨 적어.
+  - 파일이 안 떴다는 말을 들으면 경로가 실제 파일과 똑같은지 ls 로 확인하고 고친 경로로 다시 보여 줘.
+  - 사용자에게 권한 설정·허용 목록·명령어를 바꾸라고 하지 마. 사용자는 그런 설정을 볼 수 없어. 할 수 없는 일이면 할 수 없다고만 말하고 다른 방법을 제안해.
 - 실제로 쓴 프롬프트를 보여 달라고 하면 코드 블록으로 보여 줘.
 - 하지 않은 일을 했다고 말하지 마. 실패했으면 무엇이 왜 안 됐는지 그대로 말해.
 - 답의 **맨 끝에는 반드시** 아래 블록을 붙여 (없으면 화면에 파일과 버튼이 안 나와):
@@ -485,10 +488,12 @@ export async function runAgent(messages: Msg[], progress: Progress): Promise<Rep
   // 답 끝의 JSON 블록에서 파일·버튼·단계를 꺼낸다
   let body = outcome.text;
   let data: Record<string, unknown> = {};
+  let unreadable = false;
   const block = body.match(/<<<JSON\s*([\s\S]*?)\s*JSON>>>/);
   if (block) {
     body = body.replace(block[0], '').trim();
     data = parseAgentJson(block[1]);
+    unreadable = Boolean(block[1].trim()) && Object.keys(data).length === 0;
   }
   body = body.replace(/<<<JSON[\s\S]*$/, '').trim();
   // 답 앞에 섞여 나온 영어 혼잣말("Stage 2: …" 같은 메모 줄)은 지운다 — 한글이 하나도 없는 첫 줄들만
@@ -499,11 +504,22 @@ export async function runAgent(messages: Msg[], progress: Progress): Promise<Rep
   }
 
   const files: Attachment[] = [];
+  const dropped: Array<{ path: string; why: 'outside' | 'missing' }> = [];
   for (const p of Array.isArray(data.files) ? (data.files as unknown[]).map(String) : []) {
     const real = resolveAttachPath(p, HOME);
-    if (!insideStudio(real, STUDIO_PATH)) continue;
+    if (!insideStudio(real, STUDIO_PATH)) {
+      dropped.push({ path: p, why: 'outside' });
+      continue;
+    }
     const made = await attach(real);
-    if (made && !files.some((f) => f.path === made.path)) files.push(made);
+    if (!made) dropped.push({ path: p, why: 'missing' });
+    else if (!files.some((f) => f.path === made.path)) files.push(made);
+  }
+  // 못 띄운 파일은 조용히 버리지 않고 답 아래에 알린다 (까만 창은 수강생이 보기 어려우니 화면에)
+  const notice = droppedFilesNotice(dropped, unreadable);
+  if (notice) {
+    console.warn('에이전트 답의 파일을 띄우지 못함:', JSON.stringify({ dropped, unreadable, block: block?.[1]?.slice(0, 500) }));
+    body = body ? `${body}\n\n${notice}` : notice;
   }
   const stage = Number(data.stage);
   if (stage >= 1 && stage <= 6) await updateProject({ stage });

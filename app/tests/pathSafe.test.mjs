@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { insideStudio, resolveAttachPath, parseAgentJson } from '../lib/pathSafe.ts';
+import { insideStudio, resolveAttachPath, parseAgentJson, droppedFilesNotice } from '../lib/pathSafe.ts';
 
 const W = path.win32;
 const P = path.posix;
@@ -63,4 +63,24 @@ test('JSON: 이미 두 겹으로 쓴 역슬래시는 망가뜨리지 않는다',
 });
 test('JSON: 읽을 수 없으면 빈 객체', () => {
   assert.deepEqual(parseAgentJson('이건 JSON 이 아님'), {});
+});
+
+test('안내: 다 띄웠으면 아무것도 붙이지 않는다', () => {
+  assert.equal(droppedFilesNotice([], false), '');
+});
+test('안내: 못 찾은 파일과 폴더 밖 파일을 경로·이유와 함께 알린다', () => {
+  const t = droppedFilesNotice([{ path: 'C:/Users/sy/Videos/숏폼스튜디오/시연/drama/시트1.png', why: 'missing' }, { path: 'C:/Windows/a.png', why: 'outside' }], false);
+  assert.match(t, /파일 2개를 화면에 띄우지 못했어요/);
+  assert.match(t, /시트1\.png` \(이 경로에 파일이 없어요\)/);
+  assert.match(t, /a\.png` \(숏폼스튜디오 폴더 밖이라/);
+  assert.match(t, /캡처/);
+});
+test('안내: JSON 블록을 못 읽었으면 그렇게 알린다', () => {
+  assert.match(droppedFilesNotice([], true), /파일·버튼 정보를 읽지 못해서/);
+});
+test('안내: 파일이 많으면 5개까지만 적고 나머지는 개수로', () => {
+  const many = Array.from({ length: 8 }, (_, i) => ({ path: `/x/${i}.png`, why: 'missing' }));
+  const t = droppedFilesNotice(many, false);
+  assert.equal((t.match(/^- `/gm) || []).length, 5);
+  assert.match(t, /외 3개/);
 });

@@ -29,3 +29,19 @@ export function parseAgentJson(raw: string): Record<string, unknown> {
   }
   return {};
 }
+
+// 에이전트 답에 적힌 파일을 화면에 못 띄웠을 때 답 아래에 붙일 안내.
+// 예전에는 조용히 버려서, 말풍선이 안 떠도 수강생·Claude 모두 이유를 몰랐다 (Claude 는 복사를 시도하다 막혔다).
+//   dropped: 못 띄운 파일 [{ path: 답에 적힌 그대로, why: 'outside' 스튜디오 폴더 밖 | 'missing' 그런 파일 없음 }]
+//   unreadable: 답 끝의 <<<JSON 블록이 있는데 읽지 못함 (이때는 파일·버튼이 모두 빠진다)
+export function droppedFilesNotice(dropped: Array<{ path: string; why: 'outside' | 'missing' }>, unreadable: boolean): string {
+  const lines: string[] = [];
+  if (unreadable) lines.push('⚠️ 이 답에 붙은 파일·버튼 정보를 읽지 못해서 화면에 띄우지 못했어요.');
+  if (dropped.length) {
+    lines.push(`⚠️ 이 답에 적힌 파일 ${dropped.length}개를 화면에 띄우지 못했어요:`);
+    for (const d of dropped.slice(0, 5)) lines.push(`- \`${d.path}\` (${d.why === 'outside' ? '숏폼스튜디오 폴더 밖이라 띄울 수 없어요' : '이 경로에 파일이 없어요'})`);
+    if (dropped.length > 5) lines.push(`- …외 ${dropped.length - 5}개`);
+  }
+  if (lines.length) lines.push('(이 화면을 캡처해 두면 원인을 찾는 데 도움이 돼요)');
+  return lines.join('\n');
+}
