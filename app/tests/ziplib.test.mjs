@@ -31,7 +31,7 @@ test('왕복: 한글 이름·NFD 이름은 NFC 로 저장되고 내용이 같다
   assert.equal(fs.readFileSync(path.join(out, '한글폴더/가나다.txt'.normalize('NFC')), 'utf8'), '안녕 한글');
   assert.ok(fs.readFileSync(path.join(out, 'app/큰파일.bin')).equals(big));
   assert.equal(fs.statSync(path.join(out, 'app/빈파일.txt')).size, 0);
-  assert.ok(fs.statSync(path.join(out, 'run.command')).mode & 0o100, '실행 권한 유지');
+  if (process.platform !== 'win32') assert.ok(fs.statSync(path.join(out, 'run.command')).mode & 0o100, '실행 권한 유지'); // 윈도우에는 실행 권한이 없다
   assert.equal(readEntry(z, list[0]).toString(), '안녕 한글');
 });
 

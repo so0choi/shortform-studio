@@ -21,7 +21,12 @@ $name = $file -replace '\.zip$', ''
 
 $zip = Join-Path $env:TEMP $file
 Invoke-WebRequest -UseBasicParsing "$base/$file" -OutFile $zip
-if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower() -ne $hash.ToLower()) { Remove-Item $zip; throw "Downloaded file is damaged. Please run again." }
+# .NET directly (not Get-FileHash): when this runs under a PowerShell 7 parent, Windows PowerShell 5.1
+# can inherit a PSModulePath that hides its own Get-FileHash / Expand-Archive.
+$sha = [System.Security.Cryptography.SHA256]::Create()
+$fs = [System.IO.File]::OpenRead($zip)
+try { $got = -join ($sha.ComputeHash($fs) | ForEach-Object { $_.ToString('x2') }) } finally { $fs.Dispose(); $sha.Dispose() }
+if ($got -ne $hash.ToLower()) { Remove-Item $zip; throw "Downloaded file is damaged. Please run again." }
 
 # Work next to the target (inside .runtime), never inside app\
 $parent = Split-Path -Parent $Target
@@ -33,7 +38,10 @@ New-Item -ItemType Directory $tmp | Out-Null
 $tarOk = $false
 $tarExe = Join-Path $env:SystemRoot 'System32\tar.exe'
 try { & $tarExe -xf $zip -C $tmp; $tarOk = ($LASTEXITCODE -eq 0) } catch { $tarOk = $false }
-if (-not $tarOk) { Expand-Archive $zip -DestinationPath $tmp -Force }
+if (-not $tarOk) {
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $tmp)
+}
 if (Test-Path $Target) { Remove-Item $Target -Recurse -Force }
 Move-Item (Join-Path $tmp $name) $Target
 Remove-Item $tmp -Recurse -Force

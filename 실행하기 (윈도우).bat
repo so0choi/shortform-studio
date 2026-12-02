@@ -20,6 +20,9 @@ REM [업데이트] 버튼을 누르면 프로그램이 이 파일을 만들고 �
 set "FLAG=%ROOT%\.update-requested"
 if exist "%FLAG%" del /q "%FLAG%" >nul 2>&1
 set "PATH=%USERPROFILE%\.local\bin;%APPDATA%\npm;%PATH%"
+REM PowerShell 7 에서 이 파일을 띄우면 그 설정(PSModulePath)이 넘어와서, 아래에서 부르는 Windows PowerShell 이
+REM 기본 명령(Get-FileHash 등)을 못 찾는다. Windows PowerShell 기본값으로 되돌린다.
+set "PSModulePath=%USERPROFILE%\Documents\WindowsPowerShell\Modules;%ProgramFiles%\WindowsPowerShell\Modules;%SystemRoot%\system32\WindowsPowerShell\v1.0\Modules"
 
 echo ──────────────────────────────────────────────
 echo  숏폼 스튜디오를 준비하고 있어요
