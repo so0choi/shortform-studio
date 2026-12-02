@@ -11,6 +11,7 @@ import { GUIDE_DIR, HOME, OUT_DIR, PLAN_DIR, STUDIO_PATH, UPLOAD_DIR, exists, ty
 import { attach } from './engine';
 import { updateProject, loadProject } from './project';
 import { TOOL_GUIDE } from './tools';
+import { insideStudio, resolveAttachPath, parseAgentJson } from './pathSafe';
 import { higgsfieldKey, withHiggsfieldKey } from './connect';
 
 export const AGENT_MODEL = process.env.SHORTS_AGENT_MODEL || 'claude-opus-5-5';
@@ -487,12 +488,7 @@ export async function runAgent(messages: Msg[], progress: Progress): Promise<Rep
   const block = body.match(/<<<JSON\s*([\s\S]*?)\s*JSON>>>/);
   if (block) {
     body = body.replace(block[0], '').trim();
-    for (const candidate of [block[1], block[1].replace(/,\s*([}\]])/g, '$1')]) {
-      try {
-        data = JSON.parse(candidate);
-        break;
-      } catch {}
-    }
+    data = parseAgentJson(block[1]);
   }
   body = body.replace(/<<<JSON[\s\S]*$/, '').trim();
   // 답 앞에 섞여 나온 영어 혼잣말("Stage 2: …" 같은 메모 줄)은 지운다 — 한글이 하나도 없는 첫 줄들만
@@ -504,8 +500,8 @@ export async function runAgent(messages: Msg[], progress: Progress): Promise<Rep
 
   const files: Attachment[] = [];
   for (const p of Array.isArray(data.files) ? (data.files as unknown[]).map(String) : []) {
-    const real = p.startsWith('~') ? path.join(HOME, p.slice(1)) : p;
-    if (!real.startsWith(STUDIO_PATH)) continue;
+    const real = resolveAttachPath(p, HOME);
+    if (!insideStudio(real, STUDIO_PATH)) continue;
     const made = await attach(real);
     if (made && !files.some((f) => f.path === made.path)) files.push(made);
   }

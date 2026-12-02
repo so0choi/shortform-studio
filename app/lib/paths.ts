@@ -22,7 +22,7 @@ export const PLAN_DIR = path.join(STUDIO_PATH, '기획');
 export const FONTS_DIR = path.join(STUDIO_PATH, '글꼴');
 // 글꼴을 가져오는 곳: 프로그램 폴더에 같이 온 글꼴 → 이 컴퓨터에 설치된 글꼴
 const FONT_SOURCES = [
-  path.join(process.cwd(), '글꼴'),
+  path.join(process.cwd(), 'fonts'),
   ...(IS_WIN ? [path.join(process.env.LOCALAPPDATA || path.join(HOME, 'AppData', 'Local'), 'Microsoft', 'Windows', 'Fonts'), path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts')] : [path.join(HOME, 'Library/Fonts'), '/Library/Fonts']),
 ];
 // 자막에 고를 수 있는 글꼴. name 은 글꼴 파일 안에 적힌 이름(자막 파일이 이 이름으로 글꼴을 찾는다)
@@ -63,7 +63,7 @@ const FONT_DOWNLOADS: Record<string, string> = {
 };
 export const SETTINGS_PATH = path.join(STUDIO_PATH, '설정.json');
 // 지침 문서: 프로젝트 폴더(데스크탑, iCloud)의 원본을 iCloud 밖으로 복사해 두고 그 사본을 읽는다
-export const GUIDE_SOURCE = path.join(process.cwd(), '지침모음집');
+export const GUIDE_SOURCE = path.join(process.cwd(), 'guides');
 export const GUIDE_DIR = path.join(STUDIO_PATH, '지침');
 export const CAPCUT_DRAFTS = IS_WIN
   ? path.join(process.env.LOCALAPPDATA || path.join(HOME, 'AppData', 'Local'), 'CapCut', 'User Data', 'Projects', 'com.lveditor.draft')

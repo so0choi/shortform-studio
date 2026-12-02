@@ -8,6 +8,7 @@ import fsSync from 'fs';
 import { tool, toolEnv, hasTool, filterPath } from './platform';
 import type { Progress } from './jobs';
 import { askBrain, brainAvailable } from './brain';
+import { syncGuideFiles } from './guideSync';
 import {
   HOME, WORK_PATH, STUDIO_PATH, UPLOAD_DIR, OUT_DIR, TMP_DIR, META_DIR, PLAN_DIR, FONTS_DIR, GUIDE_DIR, GUIDE_SOURCE, SUB_FONTS, SUB_DESIGNS, SETTINGS_PATH, type SubFont, type SubDesign,
   CAPCUT_DRAFTS, SKILL_PYTHON,
@@ -2353,16 +2354,9 @@ export async function doSend(files: MediaFile[]): Promise<Reply> {
 
 // 프로젝트 폴더의 지침 원본 중 읽을 수 있는 것(iCloud 가 비우지 않은 것)만 사본 폴더로 가져온다
 async function syncGuides(): Promise<void> {
-  await fs.mkdir(GUIDE_DIR, { recursive: true });
   const names = (await fs.readdir(GUIDE_SOURCE).catch(() => [] as string[])).filter((n) => n.endsWith('.md'));
-  const sources = names.map((n) => path.join(GUIDE_SOURCE, n));
-  const cloud = await cloudOnlySet(sources);
-  for (const source of sources) {
-    if (cloud.has(source)) continue;
-    const target = path.join(GUIDE_DIR, path.basename(source));
-    const [a, b] = await Promise.all([fs.stat(source).catch(() => null), fs.stat(target).catch(() => null)]);
-    if (a && (!b || a.mtimeMs > b.mtimeMs)) await fs.copyFile(source, target).catch(() => {});
-  }
+  const cloud = await cloudOnlySet(names.map((n) => path.join(GUIDE_SOURCE, n)));
+  await syncGuideFiles(GUIDE_SOURCE, GUIDE_DIR, (source) => cloud.has(source)).catch(() => {});
 }
 
 export async function listGuides(): Promise<Array<{ name: string; path: string }>> {

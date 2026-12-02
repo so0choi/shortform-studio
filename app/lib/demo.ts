@@ -86,9 +86,9 @@ async function loadPack(key?: string): Promise<{ pack: Pack; dir: string } | nul
   }
 }
 
-// 배포판에 같이 온 예시 자료(프로그램 폴더의 시연자료/)를 처음 한 번 스튜디오 폴더로 옮겨 놓는다.
+// 배포판에 같이 온 예시 자료(프로그램 폴더의 demo/)를 처음 한 번 스튜디오 폴더로 옮겨 놓는다.
 // 완성본을 "자세히 수정"에서 고칠 수 있도록, 편집 기록도 이 컴퓨터의 경로로 다시 적어 준다.
-const BUNDLED = path.join(process.cwd(), '시연자료');
+const BUNDLED = path.join(process.cwd(), 'demo');
 let installing: Promise<void> | null = null;
 async function installBundled(): Promise<void> {
   if (!(await exists(BUNDLED))) return;
