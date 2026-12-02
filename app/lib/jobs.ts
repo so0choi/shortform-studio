@@ -51,3 +51,6 @@ export function startJob(work: (progress: Progress) => Promise<Reply>): Job {
 }
 
 export const getJob = (id: string) => jobs.get(id);
+
+// 아직 끝나지 않은 작업 수 ([업데이트] 버튼은 작업 중에는 막는다)
+export const runningJobs = () => [...jobs.values()].filter((j) => j.status === 'running').length;

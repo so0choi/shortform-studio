@@ -111,6 +111,8 @@ test('성공: 새 버전으로 바꾸고 demo·node_modules·.env 를 보존한�
   assert.equal(r(path.join(root, '실행하기 (맥).command')), launcherBefore); // 실행기는 안 바뀜
   const log = r(path.join(root, '업데이트기록.txt'));
   assert.match(log, /업데이트 완료! 버전 3/);
+  const last = JSON.parse(r(path.join(root, '.update-state.json'))).last; // 화면이 "업데이트 완료"를 보여 줄 때 읽는 기록
+  assert.equal(last.version, '3'); assert.equal(last.ok, true);
   assert.match(log, /옮겼어요: demo/);
   assert.match(log, /^\[\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\]/m);
 });
@@ -173,6 +175,7 @@ test('빌드 실패: 옛 앱 그대로, 실패 버전 기록, 다음 실행에�
   assert.equal(r(path.join(app, '.env.local')), 'KEY=secret');
   noLeftovers(root);
   assert.ok(JSON.parse(r(path.join(root, '.update-state.json'))).failed['3']);
+  assert.deepEqual([JSON.parse(r(path.join(root, '.update-state.json'))).last.ok, JSON.parse(r(path.join(root, '.update-state.json'))).last.retry], [false, false]);
   assert.match(first.out, /업데이트에 실패해서 지금 버전으로 켤게요/);
   assert.match(r(path.join(root, '업데이트기록.txt')), /업데이트에 실패해서 지금 버전으로 켤게요/);
   const zipHits = s.hits.filter((h) => h.endsWith('.zip')).length;
@@ -338,7 +341,34 @@ test('내려받은 파일이 망가졌으면(sha256 불일치) 설치하지 않�
   assert.equal(res.code, 0);
   assert.equal(r(path.join(root, 'app', 'VERSION')).trim(), '2');
   assert.match(res.out, /내려받기에 실패했어요/);
+  const state = JSON.parse(r(path.join(root, '.update-state.json')));
+  assert.equal(state.failed['3'], undefined); // 잠깐의 문제는 실패로 못 박지 않는다
+  assert.deepEqual([state.last.version, state.last.ok, state.last.retry], ['3', false, true]);
   noLeftovers(root);
+});
+
+test('부품 받기(npm ci) 실패는 잠깐의 문제로 보고 다음에 다시 시도한다', async () => {
+  const dist = makeRelease('3', { lock: 'LOCK-B' });
+  const s = await serve(dist);
+  const root = makeInstalled('2', { lock: 'LOCK-A' });
+  const url = `${s.url}/latest.json`;
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'nopath-'));
+  const first = await runUpdate(root, { SHORTS_UPDATE_URL: url, PATH: empty, Path: empty }); // npm 을 못 찾게
+  assert.equal(first.code, 0, first.out);
+  assert.equal(r(path.join(root, 'app', 'VERSION')).trim(), '2');
+  assert.equal(r(path.join(root, 'app', 'node_modules', 'marker.txt')), 'OLD-NODE-MODULES');
+  assert.equal(r(path.join(root, 'app', 'demo', 'ad', 'clip.mp4')), 'DEMO-BYTES');
+  let state = JSON.parse(r(path.join(root, '.update-state.json')));
+  assert.equal(state.failed['3'], undefined);
+  assert.equal(state.last.retry, true);
+  assert.match(first.out, /다시 시도해요/);
+  noLeftovers(root);
+  const second = await runUpdate(root, { SHORTS_UPDATE_URL: url });
+  s.close();
+  assert.equal(second.code, 0, second.out);
+  assert.equal(r(path.join(root, 'app', 'VERSION')).trim(), '3', second.out);
+  state = JSON.parse(r(path.join(root, '.update-state.json')));
+  assert.equal(state.last.ok, true);
 });
 
 test('릴리스 스크립트: 번호 버전 — 기본은 지금 번호 + 1, v3 도 받고, 이름은 program-v<번호>.zip · 숏폼스튜디오_v<번호>.zip', () => {

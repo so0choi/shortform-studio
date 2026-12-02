@@ -12,6 +12,7 @@ app.prev/
 .update.lock/
 .update-state.json
 업데이트기록.txt
+.update-requested
 dist/
 .DS_Store
 

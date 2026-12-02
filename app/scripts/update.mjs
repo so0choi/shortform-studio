@@ -68,10 +68,17 @@ function readState() {
   try { const s = JSON.parse(fs.readFileSync(STATE, 'utf8')); if (s && typeof s === 'object' && s.failed) return s; } catch {}
   return { failed: {} };
 }
+function writeState(s) { try { fs.writeFileSync(STATE, JSON.stringify(s, null, 2)); } catch {} }
 function markFailed(version, reason) {
   const s = readState();
   s.failed[version] = { at: stamp(), reason: String(reason).slice(0, 300) };
-  try { fs.writeFileSync(STATE, JSON.stringify(s, null, 2)); } catch {}
+  writeState(s);
+}
+// 마지막으로 업데이트를 해 본 결과. 프로그램 화면이 이걸 읽어 "업데이트 완료"/"받지 못했어요"를 보여 준다.
+function setLast(version, ok, reason = '', retry = false) {
+  const s = readState();
+  s.last = { version, ok, reason: String(reason).slice(0, 300), retry, at: stamp(), ts: Date.now() };
+  writeState(s);
 }
 
 // app.new 안에 옮겨 둔 것(node_modules·demo·.env*.local)을 app 으로 되돌린다
@@ -144,13 +151,16 @@ function freeBytes(dir) {
   try { const s = fs.statfsSync(dir); return Number(s.bavail) * Number(s.bsize); } catch { return null; }
 }
 
-// 새 버전 조립에 실패했을 때: 옮겨 둔 것을 돌려놓고 작업 폴더를 지우고, 그 버전을 실패로 기록한다
-function fail(version, why) {
+// 새 버전 조립에 실패했을 때: 옮겨 둔 것을 돌려놓고 작업 폴더를 지운다.
+// retry=false(새 버전 자체의 문제: 압축·빌드)면 그 버전을 실패로 기록해 다시 시도하지 않는다.
+// retry=true(인터넷·폴더 잠김처럼 잠깐의 문제)면 기록하지 않고 다음에 다시 시도한다.
+function fail(version, why, retry = false) {
   giveBack(APP_NEW, APP);
   rm(APP_NEW);
-  markFailed(version, why);
+  if (!retry) markFailed(version, why);
+  setLast(version, false, why, retry);
   log(`업데이트에 실패해서 지금 버전으로 켤게요. (원인: ${why})`);
-  log('이 버전은 다시 시도하지 않아요. 더 새로운 버전이 나오면 그때 다시 시도해요.');
+  log(retry ? '다음에 켤 때(또는 화면의 [업데이트] 버튼을 누를 때) 다시 시도해요.' : '이 버전은 다시 시도하지 않아요. 더 새로운 버전이 나오면 그때 다시 시도해요.');
 }
 
 async function update() {
@@ -204,7 +214,7 @@ async function update() {
 
     // 5. 디스크 여유
     const free = freeBytes(ROOT);
-    if (free !== null && free < MIN_FREE_BYTES) { log(`저장 공간이 모자라요(여유 ${(free / 1024 ** 3).toFixed(1)}GB, 필요 약 2GB). 공간을 비우고 다시 켜 주세요. 지금 버전으로 켤게요.`); return; }
+    if (free !== null && free < MIN_FREE_BYTES) { setLast(version, false, '저장 공간이 모자라요', true); log(`저장 공간이 모자라요(여유 ${(free / 1024 ** 3).toFixed(1)}GB, 필요 약 2GB). 공간을 비우고 다시 켜 주세요. 지금 버전으로 켤게요.`); return; }
 
     // 6. 내려받기
     // 처음 요청한 주소(…/releases/latest/download/latest.json)를 기준으로 zip 주소를 만든다.
@@ -218,6 +228,7 @@ async function update() {
       if (latest.size && got !== Number(latest.size)) throw new Error(`크기가 달라요(${got} / ${latest.size})`);
       if (!latest.sha256 || sha !== String(latest.sha256).toLowerCase()) throw new Error('파일이 망가졌어요(sha256 불일치)');
     } catch (e) {
+      setLast(version, false, `내려받기: ${e.message}`, true);
       log(`내려받기에 실패했어요. 지금 버전으로 켤게요. (${e.message})`);
       return;
     }
@@ -254,12 +265,12 @@ async function update() {
         log('부품(node_modules)이 그대로라 다시 받지 않고 옮겼어요.');
       } else {
         log('부품이 바뀌었어요. 새로 받고 있어요. 3~10분 걸려요...');
-        if (!run('npm', ['ci', '--no-audit', '--no-fund'], APP_NEW, process.platform === 'win32')) throw new Error('부품(npm ci)을 받지 못했어요');
+        if (!run('npm', ['ci', '--no-audit', '--no-fund'], APP_NEW, process.platform === 'win32')) throw new Error('부품(npm ci)을 받지 못했어요. 인터넷을 확인해 주세요');
         const ffInstall = path.join(APP_NEW, 'node_modules', 'ffmpeg-static', 'install.js');
         const ffBin = path.join(APP_NEW, 'node_modules', 'ffmpeg-static', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
         if (exists(ffInstall) && !exists(ffBin)) run(process.execPath, [ffInstall], APP_NEW, false);
       }
-    } catch (e) { fail(version, `준비: ${e.message}`); return; }
+    } catch (e) { fail(version, `준비: ${e.message}`, true); return; } // 옮기기(폴더 잠김)·부품 받기(인터넷)는 잠깐의 문제
 
     // 9. 빌드
     log('새 버전을 조립하고 있어요(빌드). 몇 분 걸려요. 창을 닫지 마세요...');
@@ -269,12 +280,12 @@ async function update() {
     // 10. 맞바꾸기
     try {
       renameRetry(APP, APP_PREV);
-    } catch (e) { fail(version, `app 폴더 이름을 바꾸지 못했어요(${e.code || e.message}). 백신이나 OneDrive 가 붙잡고 있을 수 있어요`); return; }
+    } catch (e) { fail(version, `app 폴더 이름을 바꾸지 못했어요(${e.code || e.message}). 백신이나 OneDrive 가 붙잡고 있을 수 있어요`, true); return; }
     try {
       renameRetry(APP_NEW, APP);
     } catch (e) {
       try { renameRetry(APP_PREV, APP); } catch (e2) { log(`이전 프로그램을 되돌리지 못했어요: ${e2.code || e2.message}`); }
-      fail(version, `새 프로그램을 제자리에 놓지 못했어요(${e.code || e.message})`);
+      fail(version, `새 프로그램을 제자리에 놓지 못했어요(${e.code || e.message})`, true);
       return;
     }
     try { fs.writeFileSync(path.join(APP, '.installed'), version); } catch (e) { log(`.installed 를 쓰지 못했어요: ${e.message}`); }
@@ -286,6 +297,7 @@ async function update() {
         if (n === 'CLAUDE.md' || /\.html$/i.test(n)) { fs.copyFileSync(path.join(rdir, n), path.join(ROOT, n)); log(`안내 문서를 갱신했어요: ${n}`); }
       }
     } catch (e) { log(`안내 문서를 갱신하지 못했어요: ${e.message}`); }
+    setLast(version, true);
     log(`업데이트 완료! 버전 ${version}`);
   } finally {
     unlock();
