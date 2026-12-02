@@ -2,7 +2,13 @@
 chcp 65001 >nul
 setlocal enabledelayedexpansion
 title 숏폼 스튜디오
-cd /d "%~dp0app" || (
+cd /d "%~dp0" || (
+  echo 폴더를 찾지 못했어요. 압축을 푼 폴더 그대로 두고 실행해 주세요.
+  pause
+  exit /b 1
+)
+set "ROOT=%CD%"
+if not exist "%ROOT%\app\package.json" if not exist "%ROOT%\app.prev\package.json" (
   echo app 폴더를 찾지 못했어요. 압축을 푼 폴더 그대로 두고 실행해 주세요.
   pause
   exit /b 1
@@ -22,21 +28,21 @@ if not errorlevel 1 (
   exit /b 0
 )
 
-REM 1) Node.js : 컴퓨터에 없거나 옛 버전이면 이 폴더 안에 따로 받아 쓴다 (설치 창도, 재부팅도 없음)
-if exist "%CD%\.node\node.exe" set "PATH=%CD%\.node;%PATH%"
+REM 1) Node.js : 컴퓨터에 없거나 옛 버전이면 이 폴더 안(.runtime\node)에 따로 받아 쓴다 (설치 창도, 재부팅도 없음)
+if exist "%ROOT%\.runtime\node\node.exe" set "PATH=%ROOT%\.runtime\node;%PATH%"
 set NODEMAJOR=0
 where node >nul 2>&1
 if not errorlevel 1 for /f "delims=" %%m in ('node -p "process.versions.node.split('.')[0]"') do set NODEMAJOR=%%m
 if !NODEMAJOR! LSS 20 (
   echo  프로그램에 필요한 부품[Node.js]을 받고 있어요. 1~2분 걸려요...
-  powershell -NoProfile -ExecutionPolicy Bypass -File "%CD%\scripts\setup-node.ps1"
-  if not exist "%CD%\.node\node.exe" (
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%ROOT%\app\scripts\setup-node.ps1" -Target "%ROOT%\.runtime\node"
+  if not exist "%ROOT%\.runtime\node\node.exe" (
     echo.
     echo  [오류] 부품[Node.js]을 받지 못했어요. 인터넷 연결을 확인하고 이 파일을 다시 더블클릭해 주세요.
     pause
     exit /b 1
   )
-  set "PATH=%CD%\.node;!PATH!"
+  set "PATH=%ROOT%\.runtime\node;!PATH!"
 )
 for /f "delims=" %%v in ('node -v 2^>nul') do set NODEVER=%%v
 echo  [확인] Node.js !NODEVER!
@@ -78,7 +84,19 @@ REM 방금 설치한 Git 은 이 창의 PATH 에 아직 없다. 프로그램이 
 if exist "%LOCALAPPDATA%\Programs\Git\cmd\git.exe" set "PATH=%LOCALAPPDATA%\Programs\Git\cmd;!PATH!"
 if exist "%ProgramFiles%\Git\cmd\git.exe" set "PATH=%ProgramFiles%\Git\cmd;!PATH!"
 
-REM 3) 처음 한 번(또는 새 버전을 받았을 때): 필요한 부품을 받고 프로그램을 조립한다
+REM 3) 새 버전이 있으면 받아서 바꿔 놓는다 (인터넷이 없거나 실패해도 지금 버전으로 그냥 켠다. 기록: 업데이트기록.txt)
+REM    작업 폴더는 ROOT 그대로 둔다. app 안에 있으면 윈도우가 app 이름을 바꾸지 못한다.
+set "UPDATER=%ROOT%\app\scripts\update.mjs"
+REM 지난 업데이트가 맞바꾸다 멈췄다면 이전 폴더의 업데이터가 되돌려 준다
+if not exist "!UPDATER!" set "UPDATER=%ROOT%\app.prev\scripts\update.mjs"
+node "!UPDATER!"
+
+REM 4) 처음 한 번(또는 새 버전을 받았을 때): 필요한 부품을 받고 프로그램을 조립한다
+cd /d "%ROOT%\app" || (
+  echo app 폴더를 찾지 못했어요.
+  pause
+  exit /b 1
+)
 set WANT=0
 if exist VERSION set /p WANT=<VERSION
 set HAVE=none
@@ -89,7 +107,7 @@ if not exist node_modules set NEED=1
 if not exist .next.nosync set NEED=1
 if "!NEED!"=="1" (
   echo.
-  echo  처음 한 번만 하는 준비예요. 인터넷으로 부품을 받느라 3~10분 걸려요. 창을 닫지 말고 기다려 주세요.
+  echo  프로그램을 준비하는 중이에요 [처음 설치할 때와 새 버전을 받은 뒤에 한 번씩 해요]. 인터넷으로 부품을 받느라 3~10분 걸려요. 창을 닫지 말고 기다려 주세요.
   echo ──────────────────────────────────────────────
   call npm ci --no-audit --no-fund
   if errorlevel 1 (

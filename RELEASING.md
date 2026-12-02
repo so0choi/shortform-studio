@@ -1,0 +1,42 @@
+# 릴리스 만드는 법 (강사용)
+
+수강생 PC 는 실행 파일을 켤 때마다 GitHub Releases 의 `latest.json` 을 보고 새 버전을 받아 갑니다.
+이 문서는 새 버전을 올리는 순서입니다. 수강생에게 나눠 주는 폴더에는 들어가지 않습니다(`scripts/`, `dist/` 도 마찬가지).
+
+## 한눈에
+
+```bash
+node scripts/release.mjs                 # 1) 만들기만 (드라이 런) — dist/ 에 세 가지가 생김
+node scripts/release.mjs --publish       # 2) 만들고 GitHub 에 올리기 (gh 필요)
+```
+
+## 순서
+
+1. **코드를 다 고치고** `app/` 에서 `npm run build` 와 `npm test` 가 통과하는지 확인합니다. `node --test scripts/update.integration.test.mjs` 도 돌려 보세요(업데이터 시험, 약 10초).
+2. 드라이 런: `node scripts/release.mjs [--version 20261201] [--notes "바뀐 점 한 줄"]`
+   - 버전을 안 주면 오늘 날짜(`YYYYMMDD`), 같은 날 또 올리면 `.2`, `.3` … 이 붙습니다. 정해진 버전은 `app/VERSION` 에 기록됩니다(커밋하세요).
+   - 만들어지는 것 (`dist/`):
+     - `program-<버전>.zip` — 자동 업데이트가 받는 프로그램. `node_modules`·`.next*`·`demo`·`.env*` 는 빠집니다.
+     - `latest.json` — `{ version, file, size, sha256, notes, minUpdater? , message? }`
+     - `숏폼스튜디오_<버전>.zip` — **전체 배포판**. 실행기 + 안내 + `app`(예시 자료 `app/demo` 포함).
+   - 스크립트가 만든 zip 을 다시 읽어 이름(NFC)·UTF-8 표시·CRC 를 확인하고, 맥에서는 `ditto -x -k` 로 풀어 봅니다. 문제가 있으면 멈춥니다.
+3. 변경을 커밋하고 push 합니다(`app/VERSION` 포함). **예시 자료(`app/demo`)는 절대 git 에 넣지 않습니다** — `.gitignore` 로 막혀 있으니 풀지 마세요. 예시 자료는 전체 배포판(드라이브)에만 들어갑니다.
+4. 올리기: `node scripts/release.mjs --publish` (= `gh release create v<버전> dist/program-<버전>.zip dist/latest.json --repo so0choi/shortform-studio`). 대상 저장소는 `app/release.json` 의 `repo` 입니다.
+   - 올리고 나면 수강생이 다음에 실행 파일을 켤 때 자동으로 받아 갑니다.
+5. 전체 배포판 `숏폼스튜디오_<버전>.zip` 은 **구글 드라이브로 직접** 나눠 줍니다(신규 수강생·자동 업데이트를 못 받는 사람용).
+
+## 큰 변경 (자동 업데이트로는 못 받는 경우)
+
+업데이터 자체나 실행기(`.command`/`.bat`)가 바뀌는 릴리스는 자동으로 바꿔 줄 수 없습니다(실행 중인 파일은 덮어쓰지 않습니다). 이때는:
+
+```bash
+node scripts/release.mjs --min-updater 2 --message "새 버전이 나왔어요. 새 압축 파일을 다시 받아 설치해 주세요."
+```
+
+그리고 `app/scripts/update.mjs` 의 `UPDATER_VERSION` 을 2 로 올린 새 전체 배포판을 드라이브로 나눠 줍니다. 옛 업데이터는 안내 문구만 보여 주고 건너뜁니다.
+
+## 잘 안 됐을 때
+
+- 수강생 PC 에서 업데이트가 실패하면 그 폴더의 `업데이트기록.txt` 에 원인이 남습니다. 실패한 버전은 그 PC 에서 다시 시도하지 않으니, 고친 새 버전(새 번호)을 올려야 합니다.
+- 잘못 올린 릴리스는 GitHub 에서 `latest` 를 가리키는 릴리스를 바로 이전 것으로 되돌리거나(편집 → Set as latest) 삭제하면 됩니다. 이미 받아 간 PC 는 그 버전이 계속 남습니다.
+- 개발용 폴더(`.git` 이 있는 폴더)에서는 업데이터가 아무것도 하지 않습니다. 시험할 때는 `SHORTS_UPDATE_URL`(주소 덮어쓰기)과 `SHORTS_UPDATE_BUILD_CMD`(빌드 명령 덮어쓰기)를 씁니다.

@@ -1,11 +1,9 @@
-# 시연자료(실제 상품)는 공개 저장소에 절대 넣지 않는다 — 전체 배포판(드라이브)에만 들어간다
-app/시연자료/
+# 예시 자료(실제 상품, app/demo)는 공개 저장소에 절대 넣지 않는다 — 전체 배포판(드라이브)에만 들어간다
 app/demo/
 # 설치·조립 결과물
 app/node_modules/
 app/.next/
 app/.next.nosync/
-app/.node/
 app/.installed
 .runtime/
 # 업데이트 작업 흔적
@@ -16,3 +14,6 @@ app.prev/
 업데이트기록.txt
 dist/
 .DS_Store
+
+# Ouroboros 작업 기록
+.ouroboros/

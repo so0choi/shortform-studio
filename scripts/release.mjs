@@ -1,0 +1,150 @@
+#!/usr/bin/env node
+// 강사용 릴리스 스크립트 (프로그램 zip 에는 들어가지 않는다). Node 내장 모듈만 쓴다.
+//
+//   node scripts/release.mjs                     → 만들기만(드라이 런). dist/ 에 세 가지가 생긴다
+//   node scripts/release.mjs --version 20261201  → 버전을 직접 지정 (기본: 오늘 날짜 YYYYMMDD, 같은 날이면 .2 .3 …)
+//   node scripts/release.mjs --notes "바뀐 점"    → latest.json 에 적을 설명
+//   node scripts/release.mjs --min-updater 2 --message "새 압축 파일을 다시 받아 주세요"
+//   node scripts/release.mjs --publish           → 만든 뒤 GitHub Releases 에 올린다 (gh 필요)
+//
+// 만들어지는 것 (ROOT/dist/):
+//   program-<버전>.zip     자동 업데이트가 받는 프로그램 (app/ 내용 + root/ 아래 안내 문서)
+//   latest.json            "최신 버전은 이것" 안내 파일
+//   숏폼스튜디오_<버전>.zip  수강생에게 직접 나눠 주는 전체 배포판 (실행기 + 안내 + app + 예시 자료 demo)
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { writeZip, verifyZip } from '../app/scripts/ziplib.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const APP = path.join(ROOT, 'app');
+const DIST = path.join(ROOT, 'dist');
+const LAUNCHERS = ['실행하기 (맥).command', '실행하기 (윈도우).bat'];
+const ROOT_DOCS = ['CLAUDE.md', '시작하기_먼저_읽어_주세요.html'];
+
+const args = process.argv.slice(2);
+const flag = (n) => args.includes(`--${n}`);
+const opt = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : undefined; };
+const die = (m) => { console.error(`\n[오류] ${m}`); process.exit(1); };
+
+// ── 버전 ──
+const versionFile = path.join(APP, 'VERSION');
+const current = fs.existsSync(versionFile) ? fs.readFileSync(versionFile, 'utf8').trim() : '';
+function nextVersion() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  const today = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`;
+  if (current === today) return `${today}.2`;
+  const m = current.match(new RegExp(`^${today}\\.(\\d+)$`));
+  return m ? `${today}.${Number(m[1]) + 1}` : today;
+}
+const version = opt('version') || nextVersion();
+if (!/^[0-9A-Za-z._-]{1,40}$/.test(version)) die(`버전 이름이 이상해요: ${version}`);
+// app/VERSION 파일은 --publish 로 실제로 올린 뒤에만 바꾼다. 만들기만 할 때(드라이 런)는 zip 안의 VERSION 만 새 버전으로 넣는다.
+const versionData = Buffer.from(`${version}\n`);
+console.log(`버전: ${version} (이전 ${current || '없음'})`);
+
+let repo = '';
+try { repo = JSON.parse(fs.readFileSync(path.join(APP, 'release.json'), 'utf8')).repo; } catch {}
+
+// ── 모을 파일 ──
+const EXCLUDE_TOP = (n) => n === 'node_modules' || n.startsWith('.next') || n === '.node' || n === '.node-tmp' || n === '.installed' || n.startsWith('.env') || n.startsWith('.stuck') || n.startsWith('.chat_') || n.includes('.old-icloud');
+const EXCLUDE_ANY = (n) => n === '.DS_Store' || n.endsWith('.tsbuildinfo') || n === 'node_modules';
+
+function collect(dir, prefix, { withDemo }) {
+  const out = [];
+  const walk = (d, rel) => {
+    for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+      const name = ent.name;
+      if (EXCLUDE_ANY(name)) continue;
+      if (rel === '' && EXCLUDE_TOP(name)) continue;
+      if (rel === '' && name === 'demo' && !withDemo) continue;
+      const full = path.join(d, name);
+      const r = rel ? `${rel}/${name}` : name;
+      if (ent.isDirectory()) walk(full, r);
+      else if (ent.isFile()) out.push({ name: `${prefix}${r}`, file: full, mode: fs.statSync(full).mode & 0o777, ...(r === 'VERSION' ? { data: versionData } : {}) });
+    }
+  };
+  walk(dir, '');
+  return out;
+}
+const docEntry = (prefix, n) => ({ name: `${prefix}${n}`, file: path.join(ROOT, n), mode: n.endsWith('.command') ? 0o755 : 0o644 });
+for (const n of [...LAUNCHERS, ...ROOT_DOCS]) if (!fs.existsSync(path.join(ROOT, n))) die(`${n} 이(가) 없어요`);
+
+fs.mkdirSync(DIST, { recursive: true });
+const programName = `program-${version}.zip`;
+const fullName = `숏폼스튜디오_${version}.zip`;
+const programZip = path.join(DIST, programName);
+const fullZip = path.join(DIST, fullName);
+const latestJson = path.join(DIST, 'latest.json');
+
+// 1) 프로그램 zip
+const programEntries = [...collect(APP, '', { withDemo: false }), ...ROOT_DOCS.map((n) => docEntry('root/', n))];
+writeZip(programZip, programEntries);
+// 2) latest.json
+const buf = fs.readFileSync(programZip);
+const latest = {
+  version,
+  file: programName,
+  size: buf.length,
+  sha256: crypto.createHash('sha256').update(buf).digest('hex'),
+  notes: opt('notes') || `버전 ${version}`,
+};
+if (opt('min-updater')) { latest.minUpdater = Number(opt('min-updater')); latest.message = opt('message') || '이번 업데이트는 자동으로 받을 수 없어요. 새 압축 파일을 다시 받아 설치해 주세요.'; }
+fs.writeFileSync(latestJson, JSON.stringify(latest, null, 2) + '\n');
+// 3) 전체 배포판
+const top = '숏폼스튜디오/';
+writeZip(fullZip, [
+  ...LAUNCHERS.map((n) => docEntry(top, n)),
+  ...ROOT_DOCS.map((n) => docEntry(top, n)),
+  ...collect(APP, `${top}app/`, { withDemo: true }),
+]);
+
+// ── 검증 ──
+const problems = [];
+for (const z of [programZip, fullZip]) {
+  const entries = verifyZip(z); // 모든 CRC·크기
+  for (const e of entries) {
+    if (e.name !== e.name.normalize('NFC')) problems.push(`${path.basename(z)}: 이름이 NFC 가 아니에요 ${e.name}`);
+    if (!e.utf8Flag) problems.push(`${path.basename(z)}: UTF-8 표시가 없어요 ${e.name}`);
+  }
+  console.log(`확인: ${path.basename(z)} — 파일 ${entries.length}개, 이름·CRC 이상 없음`);
+  if (z === programZip) {
+    for (const e of entries) if (/^(demo|node_modules|\.next)/.test(e.name) || /(^|\/)node_modules\//.test(e.name)) problems.push(`program zip 에 들어가면 안 되는 것: ${e.name}`);
+  } else {
+    for (const l of LAUNCHERS) {
+      const e = entries.find((x) => x.name === top + l);
+      if (!e) problems.push(`전체 배포판에 ${l} 이 없어요`);
+      else if (l.endsWith('.command') && !(e.unixMode & 0o100)) problems.push('.command 실행 권한이 빠졌어요');
+    }
+  }
+}
+if (process.platform === 'darwin') {
+  for (const z of [programZip, fullZip]) {
+    const tmp = fs.mkdtempSync(path.join(DIST, '.verify-'));
+    const r = spawnSync('ditto', ['-x', '-k', z, tmp], { encoding: 'utf8' });
+    const count = (d) => fs.readdirSync(d, { withFileTypes: true }).reduce((a, e) => a + (e.isDirectory() ? count(path.join(d, e.name)) : 1), 0);
+    if (r.status !== 0) problems.push(`ditto 로 풀기 실패: ${path.basename(z)} ${r.stderr}`);
+    else console.log(`확인: ${path.basename(z)} — ditto 로 풀어 보니 파일 ${count(tmp)}개`);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+if (problems.length) die(`검증에서 문제가 나왔어요:\n - ${problems.join('\n - ')}`);
+
+const mb = (p) => (fs.statSync(p).size / 1024 / 1024).toFixed(1);
+console.log(`\n만들었어요 (dist/):\n  ${programName} (${mb(programZip)}MB)\n  latest.json\n  ${fullName} (${mb(fullZip)}MB)`);
+
+// ── 올리기 ──
+if (!flag('publish')) {
+  console.log('\n드라이 런이에요 — 아무것도 올리지 않았어요. 올리려면 --publish 를 붙여 다시 실행하세요.');
+  process.exit(0);
+}
+if (!repo) die('app/release.json 에 repo 가 없어요');
+console.log(`\nGitHub(${repo})에 v${version} 릴리스를 올립니다...`);
+const r = spawnSync('gh', ['release', 'create', `v${version}`, programZip, latestJson, '--repo', repo, '--title', `v${version}`, '--notes', latest.notes], { stdio: 'inherit' });
+if (r.status !== 0) die('gh release create 가 실패했어요');
+if (version !== current) fs.writeFileSync(versionFile, `${version}\n`);
+console.log(`app/VERSION 을 ${version} 으로 바꿨어요. 이 변경을 커밋해 두세요.`);
+console.log('올렸어요. 전체 배포판(숏폼스튜디오_*.zip)은 구글 드라이브로 직접 나눠 주세요.');
