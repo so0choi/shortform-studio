@@ -32,29 +32,36 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const problems = [];
 const check = (ok, what) => { say(`${ok ? '통과' : '실패'}: ${what}`); if (!ok) problems.push(what); return ok; };
 
-// ── 1. 릴리스 만들기 (v3 전체 배포판 = 설치본, v4 프로그램 zip = 업데이트) ──
+// ── 1. 릴리스 만들기 (OLD 전체 배포판 = 설치본, NEW 프로그램 zip = 업데이트) ──
+// release.mjs 는 app/VERSION 과 같은 번호를 거부하므로, 시험 번호는 지금 버전 다음 번호로 정한다.
+// (예전에 v3·v4 로 박아 두었더니 v3 을 실제로 올린 뒤부터 이 시험이 시작하자마자 실패했다.)
+// 지금 버전이 예전 날짜 버전(20261202)이면 번호가 아니므로 3 → 4 로 시험한다.
+const CURRENT = fs.readFileSync(path.join(REPO, 'app', 'VERSION'), 'utf8').trim();
+const OLD = /^[1-9]\d{0,3}$/.test(CURRENT) ? String(Number(CURRENT) + 1) : '3';
+const NEW = String(Number(OLD) + 1);
 function release(version) {
   const r = spawnSync(process.execPath, ['scripts/release.mjs', '--version', String(version), '--notes', `시험용 v${version}`], { cwd: REPO, encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`release v${version} 실패\n${r.stdout}\n${r.stderr}`);
 }
-const serve3 = path.join(WORK, 'serve3');
-const serve4 = path.join(WORK, 'serve4');
+const serveOld = path.join(WORK, `serve${OLD}`);
+const serveNew = path.join(WORK, `serve${NEW}`);
 const served = path.join(WORK, 'serve');
-for (const d of [serve3, serve4, served]) fs.mkdirSync(d, { recursive: true });
+for (const d of [serveOld, serveNew, served]) fs.mkdirSync(d, { recursive: true });
 const dist = path.join(REPO, 'dist');
-say('릴리스 v4 를 만들어요 (업데이트용)');
-release(4);
-for (const f of ['program-v4.zip', 'latest.json']) fs.copyFileSync(path.join(dist, f), path.join(serve4, f));
-say('릴리스 v3 를 만들어요 (설치본)');
-release(3);
-for (const f of ['program-v3.zip', 'latest.json']) fs.copyFileSync(path.join(dist, f), path.join(serve3, f));
-for (const f of fs.readdirSync(serve3)) fs.copyFileSync(path.join(serve3, f), path.join(served, f));
+say(`지금 버전 ${CURRENT} → 시험은 v${OLD} 설치본에서 v${NEW} 로 업데이트`);
+say(`릴리스 v${NEW} 를 만들어요 (업데이트용)`);
+release(NEW);
+for (const f of [`program-v${NEW}.zip`, 'latest.json']) fs.copyFileSync(path.join(dist, f), path.join(serveNew, f));
+say(`릴리스 v${OLD} 를 만들어요 (설치본)`);
+release(OLD);
+for (const f of [`program-v${OLD}.zip`, 'latest.json']) fs.copyFileSync(path.join(dist, f), path.join(serveOld, f));
+for (const f of fs.readdirSync(serveOld)) fs.copyFileSync(path.join(serveOld, f), path.join(served, f));
 
 // 수강생처럼: 한글·빈칸이 든 폴더에 전체 배포판을 푼다
 const installParent = path.join(WORK, '홍아린 AI 시험 폴더');
-extractZip(path.join(dist, '숏폼스튜디오_v3.zip'), installParent);
+extractZip(path.join(dist, `숏폼스튜디오_v${OLD}.zip`), installParent);
 const ROOT = path.join(installParent, '숏폼스튜디오');
-check(fs.readFileSync(path.join(ROOT, 'app', 'VERSION'), 'utf8').trim() === '3', '설치본 버전이 3');
+check(fs.readFileSync(path.join(ROOT, 'app', 'VERSION'), 'utf8').trim() === OLD, `설치본 버전이 ${OLD}`);
 say(`설치 폴더: ${ROOT}`);
 
 // ── 2. 업데이트 서버 ──
@@ -140,15 +147,15 @@ try {
   // ① 처음 설치하고 켜지는지
   const first = await waitFor('처음 설치하고 켜지기', INSTALL_TIMEOUT, () => api());
   if (!check(Boolean(first), '처음 설치 후 프로그램이 켜짐')) throw new Error('stop');
-  check(first.current === 'v3', `켜진 버전이 v3 (지금: ${first.current})`);
+  check(first.current === `v${OLD}`, `켜진 버전이 v${OLD} (지금: ${first.current})`);
   check(first.canRestart === true, '실행 파일이 [업데이트] 버튼을 지원한다고 알림 (SHORTS_LAUNCHER=2)');
   if (flag('hide-node')) check(fs.existsSync(path.join(ROOT, '.runtime', 'node', IS_WIN ? 'node.exe' : 'bin/node')), '전용 Node(.runtime/node)를 받아서 씀');
   check(fs.existsSync(path.join(ROOT, 'app', '.installed')), '설치 완료 표시(app/.installed)');
 
   // ② 새 버전이 나온 것처럼
-  for (const f of fs.readdirSync(serve4)) fs.copyFileSync(path.join(serve4, f), path.join(served, f));
+  for (const f of fs.readdirSync(serveNew)) fs.copyFileSync(path.join(serveNew, f), path.join(served, f));
   const seen = await api('GET', '?fresh=1');
-  check(seen?.available === true && seen?.latest === 'v4', `화면이 새 버전 v4 를 알아챔 (${JSON.stringify(seen)})`);
+  check(seen?.available === true && seen?.latest === `v${NEW}`, `화면이 새 버전 v${NEW} 를 알아챔 (${JSON.stringify(seen)})`);
 
   // ③ [업데이트] 버튼
   const pressed = await api('POST');
@@ -156,16 +163,16 @@ try {
 
   // ④ 새 버전으로 다시 켜지는지
   await sleep(3000);
-  const after = await waitFor('새 버전으로 다시 켜지기', UPDATE_TIMEOUT, async () => { const v = await api(); return v && v.current === 'v4' ? v : null; });
-  check(Boolean(after), '업데이트 후 v4 로 다시 켜짐');
+  const after = await waitFor('새 버전으로 다시 켜지기', UPDATE_TIMEOUT, async () => { const v = await api(); return v && v.current === `v${NEW}` ? v : null; });
+  check(Boolean(after), `업데이트 후 v${NEW} 로 다시 켜짐`);
   if (after) {
     check(after.lastResult?.ok === true, '업데이트 결과 기록이 성공');
     check(after.available === false, '더 받을 새 버전 없음');
   }
-  check(fs.readFileSync(path.join(ROOT, 'app', 'VERSION'), 'utf8').trim() === '4', 'app/VERSION 이 4');
+  check(fs.readFileSync(path.join(ROOT, 'app', 'VERSION'), 'utf8').trim() === NEW, `app/VERSION 이 ${NEW}`);
   for (const n of ['app.new', 'app.prev', '.update.lock', '.update-requested']) check(!fs.existsSync(path.join(ROOT, n)), `남은 임시 파일 없음: ${n}`);
   const updLog = fs.existsSync(path.join(ROOT, '업데이트기록.txt')) ? fs.readFileSync(path.join(ROOT, '업데이트기록.txt'), 'utf8') : '';
-  check(/업데이트 완료! 버전 4/.test(updLog), '업데이트기록.txt 에 완료 기록');
+  check(updLog.includes(`업데이트 완료! 버전 ${NEW}`), '업데이트기록.txt 에 완료 기록');
   exitCode = problems.length ? 1 : 0;
 } catch (e) {
   if (e.message !== 'stop') { console.error(e); problems.push(e.message); }
