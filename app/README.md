@@ -137,7 +137,7 @@ lib/engine.ts    ffmpeg · whisper · 캡컷 실행
 lib/brain.ts     Claude Code(claude CLI) 연결 — 대화·기획·자막 교정
 lib/connect.ts   설정 버튼: Claude 설치·로그인, 힉스필드 연결 (터미널 대신)
 lib/jobs.ts      백그라운드 작업 목록
-scripts/capcut_export.py   캡컷 프로젝트 생성 (pycapcut)
+lib/capcutDraft.ts 캡컷 프로젝트 파일 만들기 (파이썬 없이 직접 씀)
 components/      카톡 화면
 guides/           기획·프롬프트·검산 지침
 ```
@@ -147,7 +147,7 @@ guides/           기획·프롬프트·검산 지침
 - **ffmpeg**, **whisper-cli** (`brew install ffmpeg whisper-cpp`), 받아쓰기 모델 `~/.whisper-models/ggml-*.bin`
 - **Claude Code** 로그인 — 대화·기획·자막 교정에 사용 (API 키 불필요). 실행 파일이 설치하고, 로그인은 설정 화면 버튼으로. 없으면 정해진 명령만 동작
 - **힉스필드** — 설정 화면의 [힉스필드 연결하기] 버튼, 또는 Claude PC앱의 힉스필드 커넥터
-- **캡컷** + `~/.claude/skills/dalryeora-hongbanjang/.venv` (pycapcut) — 캡컷 내보내기
+- **캡컷** — 캡컷 내보내기 (한 번 실행해서 프로젝트 폴더가 있어야 함. 따로 설치할 것은 없음)
 - 자막 글꼴: Pretendard ExtraBold — 이 Mac 에 설치된 것(`~/Library/Fonts`)을 `~/Movies/숏폼스튜디오/글꼴` 로 복사해 씀
 - 지침 문서도 `~/Movies/숏폼스튜디오/지침` 에 사본을 두고 읽음 (iCloud 가 원본을 비워도 멈추지 않게)
 

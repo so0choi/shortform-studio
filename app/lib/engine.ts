@@ -5,13 +5,14 @@ import fs from 'fs/promises';
 import path from 'path';
 import { execFile, spawn } from 'child_process';
 import fsSync from 'fs';
-import { tool, toolEnv, hasTool, filterPath } from './platform';
+import { tool, toolEnv, hasTool, filterPath, IS_WIN } from './platform';
+import { buildDraft, usableReference, parseDraftPath, type DraftClip, type DraftAudio } from './capcutDraft';
 import type { Progress } from './jobs';
 import { askBrain, brainAvailable } from './brain';
 import { syncGuideFiles } from './guideSync';
 import {
   HOME, WORK_PATH, STUDIO_PATH, UPLOAD_DIR, OUT_DIR, TMP_DIR, META_DIR, PLAN_DIR, FONTS_DIR, GUIDE_DIR, GUIDE_SOURCE, SUB_FONTS, SUB_DESIGNS, SETTINGS_PATH, type SubFont, type SubDesign,
-  CAPCUT_DRAFTS, SKILL_PYTHON,
+  CAPCUT_DATA,
   type Attachment, type Reply, type FileKind,
   kindOf, nfc, short, exists, fmtSize, uniquePath, ensureStudio,
 } from './paths';
@@ -2189,14 +2190,12 @@ export async function doApplyEdit(file: MediaFile, input: EditInput, ctx: Ctx): 
 
 export async function doCapcut(file: MediaFile, ctx: Ctx): Promise<Reply> {
   const started = Date.now();
-  if (!(await exists(CAPCUT_DRAFTS))) {
+  const drafts = await capcutDrafts();
+  if (!drafts) {
     return {
-      content: `캡컷 프로젝트 폴더를 찾지 못했어요 😢\n\n이 Mac 에 캡컷(CapCut)을 설치하고 한 번 실행해 주시면, 그다음부터 프로젝트로 보내 드릴 수 있어요.`,
+      content: `캡컷 프로젝트 폴더를 찾지 못했어요 😢\n\n이 컴퓨터에 캡컷(CapCut)을 설치하고 한 번 실행해 주시면, 그다음부터 프로젝트로 보내 드릴 수 있어요.`,
       chips: ['완성본 폴더 보여줘'],
     };
-  }
-  if (!(await exists(SKILL_PYTHON))) {
-    return failure('캡컷 내보내기에 필요한 파이썬 환경을 찾지 못했어요', short(SKILL_PYTHON));
   }
   const info = await probe(file.path);
   if (!info?.hasVideo) return failure(`${file.name} 은 영상이 아니라서 캡컷으로 보낼 수 없어요`, '');
@@ -2230,38 +2229,171 @@ export async function doCapcut(file: MediaFile, ctx: Ctx): Promise<Reply> {
 
   const stamp = new Date().toLocaleString('sv-SE').slice(5, 16).replace(/[-:]/g, '').replace(' ', '_');
   const draftName = `숏폼_${stemOf(file).replace(/(_편집|_자막|_수정)(_\d+)?$/g, '').slice(0, 30)}_${stamp}`;
-  const specPath = path.join(TMP_DIR, `capcut_spec_${Date.now()}.json`);
   const cuts = meta?.cuts && (await Promise.all(meta.cuts.map((c) => exists(c.path)))).every(Boolean) ? meta.cuts : undefined;
   const narration = cuts && meta?.narration && (await exists(meta.narration)) ? meta.narration : undefined;
-  await fs.writeFile(
-    specPath,
-    JSON.stringify({ name: draftName, drafts: CAPCUT_DRAFTS, video, subs, width: W, height: H, cuts: narration ? cuts : undefined, narration }),
-    'utf-8'
-  );
   ctx.progress('캡컷 프로젝트를 만드는 중이에요', 90);
-  const script = path.join(process.cwd(), 'scripts', 'capcut_export.py');
-  const { ok, out } = await run(SKILL_PYTHON, [script, specPath], 300000);
-  await fs.rm(specPath, { force: true });
+  const result = await writeCapcutDraft({ drafts, name: draftName, video, subs, cuts: narration ? cuts : undefined, narration }).catch((e: unknown) => ({
+    error: e instanceof Error ? e.message : String(e),
+  }));
   if (cleanup) await fs.rm(cleanup, { force: true });
-  let result: { ok?: boolean; error?: string; duration?: number; tracks?: Array<{ name: string; count: number }> } = {};
-  try {
-    result = JSON.parse(out.split('\n').filter((l) => l.startsWith('{')).pop() || '{}');
-  } catch {
-    // 아래에서 실패로 처리
-  }
-  if (!ok || !result.ok) return failure('캡컷 프로젝트를 만드는 데 실패했어요', result.error || out);
+  if ('error' in result) return failure('캡컷 프로젝트를 만드는 데 실패했어요', result.error);
 
-  const tracks = (result.tracks || []).map((t) => `• ${t.name}: ${t.count}개`).join('\n');
+  const tracks = result.tracks.map((t) => `• ${t.name}: ${t.count}개`).join('\n');
   return {
-    content: `캡컷 프로젝트로 보내 드렸어요! ✂️\n\n**프로젝트 이름: ${draftName}**\n\n${tracks}\n• 길이 ${(result.duration || 0).toFixed(1)}초, 걸린 시간 ${took(started)}\n\n**여는 방법**\n1. 캡컷을 열어요 (이미 열려 있으면 껐다가 다시 켜 주세요)\n2. 프로젝트 목록에서 위 이름을 눌러요\n\n${subs.length > 0 ? '자막이 한 줄씩 따로 들어가 있어서 글자·위치·시간을 바로 고칠 수 있어요. ' : ''}글꼴만 캡컷에서 직접 골라 주세요 (Pretendard ExtraBold 추천). 캡컷 안에서는 캡컷 내장 글꼴만 자동으로 지정할 수 있어서요.`,
+    content: `캡컷 프로젝트로 보내 드렸어요! ✂️\n\n**프로젝트 이름: ${draftName}**\n\n${tracks}\n• 길이 ${result.duration.toFixed(1)}초, 걸린 시간 ${took(started)}\n\n**여는 방법**\n1. 캡컷을 열어요 (이미 열려 있으면 껐다가 다시 켜 주세요)\n2. 프로젝트 목록에서 위 이름을 눌러요\n\n${subs.length > 0 ? '자막이 한 줄씩 따로 들어가 있어서 글자·위치·시간을 바로 고칠 수 있어요. ' : ''}글꼴만 캡컷에서 직접 골라 주세요 (Pretendard ExtraBold 추천). 캡컷 안에서는 캡컷 내장 글꼴만 자동으로 지정할 수 있어서요.`,
     chips: ['캡컷 열어줘', '완성본 폴더 보여줘', '다른 영상도 편집해줘'],
   };
 }
 
+// 캡컷 프로젝트 폴더를 찾는다. 내보낼 때마다 새로 찾는다 — 프로그램을 켠 뒤에 캡컷을 설치하거나
+// 캡컷 설정에서 저장 위치를 바꿔도 다시 켤 필요가 없게.
+//   1) 캡컷 설정 파일에 적힌 위치 (사용자가 저장 위치를 옮겼으면 여기가 맞다)
+//   2) 기본 위치
+// 둘 다 없으면 null (캡컷이 없거나 한 번도 실행하지 않은 것).
+export async function capcutDrafts(): Promise<string | null> {
+  const setting = await fs.readFile(path.join(CAPCUT_DATA, 'Config', 'globalSetting'), 'utf-8').catch(() => '');
+  const fromSetting = parseDraftPath(setting);
+  const candidates = [fromSetting && path.normalize(fromSetting), path.join(CAPCUT_DATA, 'Projects', 'com.lveditor.draft')];
+  for (const dir of candidates) {
+    if (dir && (await fs.stat(dir).then((st) => st.isDirectory(), () => false))) return dir;
+  }
+  return null;
+}
+
+// 윈도우에서 캡컷을 여는 데 쓸 파일을 찾는다. 설치 위치는 사람마다(그리고 캡컷 버전마다) 다를 수 있어서
+// 기본 설치 위치를 먼저 보고, 없으면 설치할 때 생기는 바로가기(시작 메뉴 · 바탕 화면)를 찾는다.
+async function capcutLauncherWin(): Promise<string | null> {
+  const local = process.env.LOCALAPPDATA || path.join(HOME, 'AppData', 'Local');
+  const roaming = process.env.APPDATA || path.join(HOME, 'AppData', 'Roaming');
+  const exe = path.join(local, 'CapCut', 'Apps', 'CapCut.exe');
+  if (await exists(exe)) return exe;
+  const shortcutDirs = [
+    path.join(roaming, 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+    path.join(process.env.ProgramData || 'C:\\ProgramData', 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+    path.join(HOME, 'Desktop'),
+    path.join(HOME, 'OneDrive', 'Desktop'),
+    path.join(process.env.PUBLIC || 'C:\\Users\\Public', 'Desktop'),
+  ];
+  for (const dir of shortcutDirs) {
+    // 시작 메뉴는 "CapCut" 폴더 안에 바로가기가 있을 수 있어서 한 단계 아래까지 본다
+    const top = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
+    const files = top.filter((e) => e.isFile()).map((e) => path.join(dir, e.name));
+    for (const sub of top.filter((e) => e.isDirectory() && /capcut/i.test(e.name))) {
+      for (const name of await fs.readdir(path.join(dir, sub.name)).catch(() => [] as string[])) files.push(path.join(dir, sub.name, name));
+    }
+    const hit = files.find((f) => /^capcut.*\.lnk$/i.test(path.basename(f)) && !/uninstall|제거/i.test(path.basename(f)));
+    if (hit) return hit;
+  }
+  return null;
+}
+
+// 캡컷에 올릴 수 있는 길이를 잰다. 파일 전체 길이는 소리까지 포함해서 영상보다 살짝 길 수 있는데,
+// 캡컷은 영상 길이를 넘는 구간을 거부한다. 그래서 영상 줄기의 길이를 우선 쓰고 프레임 하나만큼(0.04초) 여유를 뺀다.
+async function capcutMeasure(filePath: string): Promise<{ width: number; height: number; fileSec: number; usableSec: number }> {
+  const { out } = await run(
+    'ffprobe',
+    ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height,duration', '-show_entries', 'format=duration', '-of', 'json', filePath],
+    60000
+  );
+  let data: { streams?: Array<Record<string, unknown>>; format?: Record<string, unknown> } = {};
+  try {
+    data = JSON.parse(out);
+  } catch {
+    return { width: 0, height: 0, fileSec: 0, usableSec: 0 };
+  }
+  const stream = data.streams?.[0] || {};
+  const whole = Number(data.format?.duration) || 0;
+  const picture = Number(stream.duration) || 0;
+  const lengths = [whole, picture].filter((d) => d > 0);
+  const usableSec = lengths.length > 0 ? Math.max(0, Math.min(...lengths) - 0.04) : 0;
+  return { width: Number(stream.width) || 0, height: Number(stream.height) || 0, fileSec: whole || picture, usableSec };
+}
+
+// 이 컴퓨터에 있는 캡컷 프로젝트 하나를 골라 버전·플랫폼 값을 빌려 온다 (캡컷이 "다른 곳에서 온 프로젝트"로 보지 않게)
+async function capcutReference(drafts: string, skipName: string): Promise<Record<string, unknown> | null> {
+  const names = (await fs.readdir(drafts).catch(() => [] as string[])).sort().reverse();
+  for (const name of names) {
+    if (name === skipName) continue;
+    try {
+      const parsed: unknown = JSON.parse(await fs.readFile(path.join(drafts, name, 'draft_info.json'), 'utf-8'));
+      if (usableReference(parsed)) return parsed;
+    } catch {
+      // 프로젝트 폴더가 아니거나 읽을 수 없는 파일이면 다음 것을 본다
+    }
+  }
+  return null;
+}
+
+// 캡컷 프로젝트 폴더를 만든다: 소재를 폴더 안으로 복사하고, 프로젝트 파일 세 개와 표지를 쓴다.
+// 내용은 capcutDraft.ts 의 buildDraft 가 만든다. 도중에 실패하면 반쯤 만든 폴더를 지우고 오류를 던진다.
+export async function writeCapcutDraft(spec: {
+  drafts: string; // 캡컷 프로젝트 폴더 (capcutDrafts() 로 찾은 곳)
+  name: string;
+  video: string;
+  subs: Segment[];
+  cuts?: Array<{ path: string; duration: number }>;
+  narration?: string;
+}): Promise<{ duration: number; tracks: Array<{ name: string; count: number }> }> {
+  const dir = path.join(spec.drafts, spec.name);
+  const materials = path.join(dir, 'materials'); // 소재는 프로젝트 폴더 안에 둔다 (맥 캡컷은 샌드박스 앱이라 바깥 파일을 못 읽는다)
+  const totalSec = (await capcutMeasure(spec.video)).usableSec;
+  if (totalSec <= 0) throw new Error('영상 길이를 읽지 못했어요');
+  await fs.rm(dir, { recursive: true, force: true });
+  try {
+    await fs.mkdir(materials, { recursive: true });
+    const clips: DraftClip[] = [];
+    let audio: DraftAudio | undefined;
+    if (spec.cuts && spec.narration) {
+      // 나레이션 릴스: 컷을 하나씩 따로 넣고 나레이션은 오디오 트랙으로
+      for (const [i, cut] of spec.cuts.entries()) {
+        const local = path.join(materials, `cut${String(i + 1).padStart(2, '0')}.mp4`);
+        await fs.copyFile(cut.path, local);
+        clips.push({ path: local, ...(await capcutMeasure(local)), wantSec: cut.duration, volume: 0 });
+      }
+      const localAudio = path.join(materials, `narration${path.extname(spec.narration) || '.wav'}`);
+      await fs.copyFile(spec.narration, localAudio);
+      const measured = await capcutMeasure(localAudio);
+      audio = { path: localAudio, fileSec: measured.fileSec, usableSec: measured.usableSec };
+    } else {
+      const local = path.join(materials, 'video.mp4');
+      await fs.copyFile(spec.video, local);
+      clips.push({ path: local, ...(await capcutMeasure(local)), volume: 1 });
+    }
+    const made = buildDraft({
+      name: spec.name, dir, width: W, height: H, clips, totalSec, subs: spec.subs, narration: audio,
+      reference: await capcutReference(spec.drafts, spec.name),
+    });
+    if (made.counts.video === 0) throw new Error('캡컷에 넣을 영상 조각이 없어요');
+    const text = JSON.stringify(made.content);
+    await fs.writeFile(path.join(dir, 'draft_info.json'), text, 'utf-8');
+    await fs.writeFile(path.join(dir, 'draft_content.json'), text, 'utf-8');
+    await fs.writeFile(path.join(dir, 'draft_meta_info.json'), JSON.stringify(made.meta), 'utf-8');
+    // 프로젝트 목록에 보이는 표지. 못 만들어도 프로젝트는 열린다
+    await run('ffmpeg', ['-y', '-v', 'error', '-ss', '0.5', '-i', clips[0].path, '-vf', 'scale=360:-2', '-frames:v', '1', path.join(dir, 'draft_cover.jpg')], 60000);
+    const tracks = [{ name: '영상 트랙(01_영상)', count: made.counts.video }];
+    if (spec.subs.length > 0) tracks.push({ name: '자막 트랙(04_자막)', count: made.counts.subs });
+    if (made.counts.narration > 0) tracks.push({ name: '나레이션 트랙(08_나레이션)', count: made.counts.narration });
+    return { duration: made.durationSec, tracks };
+  } catch (e) {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+    throw e;
+  }
+}
+
 export async function openCapcut(): Promise<Reply> {
+  const opened = '캡컷을 열었어요! 프로젝트 목록 맨 위쪽에서 방금 보낸 프로젝트를 찾아 주세요 😊';
+  if (IS_WIN) {
+    const launcher = await capcutLauncherWin();
+    if (!launcher) {
+      return { content: '캡컷이 설치된 위치를 찾지 못했어요 😢\n\n시작 메뉴에서 캡컷(CapCut)을 직접 열어 주세요. 프로젝트 목록 맨 위쪽에 방금 보낸 프로젝트가 있어요.', chips: ['완성본 폴더 보여줘'] };
+    }
+    // 탐색기에 맡기면 실행 파일이든 바로가기든 더블클릭한 것처럼 열린다
+    spawn('explorer.exe', [launcher], { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+    return { content: opened, chips: ['다른 영상도 편집해줘'] };
+  }
   const { ok, out } = await run('/usr/bin/open', ['-a', 'CapCut'], 15000);
   if (!ok) return failure('캡컷을 열지 못했어요', out);
-  return { content: '캡컷을 열었어요! 프로젝트 목록 맨 위쪽에서 방금 보낸 프로젝트를 찾아 주세요 😊', chips: ['다른 영상도 편집해줘'] };
+  return { content: opened, chips: ['다른 영상도 편집해줘'] };
 }
 
 // ───────────────────────── 구간 자르기 · 썸네일 · 음성 추출 · 보내기 ─────────────────────────

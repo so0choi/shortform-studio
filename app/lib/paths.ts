@@ -65,10 +65,14 @@ export const SETTINGS_PATH = path.join(STUDIO_PATH, '설정.json');
 // 지침 문서: 프로젝트 폴더(데스크탑, iCloud)의 원본을 iCloud 밖으로 복사해 두고 그 사본을 읽는다
 export const GUIDE_SOURCE = path.join(process.cwd(), 'guides');
 export const GUIDE_DIR = path.join(STUDIO_PATH, '지침');
-export const CAPCUT_DRAFTS = IS_WIN
-  ? path.join(process.env.LOCALAPPDATA || path.join(HOME, 'AppData', 'Local'), 'CapCut', 'User Data', 'Projects', 'com.lveditor.draft')
-  : `${HOME}/Movies/CapCut/User Data/Projects/com.lveditor.draft`;
-export const SKILL_PYTHON = `${HOME}/.claude/skills/dalryeora-hongbanjang/.venv/bin/python`;
+// 캡컷이 자기 자료를 두는 폴더 (설정 파일과 기본 프로젝트 폴더가 이 안에 있다).
+// 프로젝트 폴더는 캡컷 설정에서 다른 곳으로 옮길 수 있어서, 쓸 때마다 engine.ts 의 capcutDrafts() 로 찾는다.
+// (SHORTS_CAPCUT_DIR 은 자동 시험용: 캡컷이 없는 컴퓨터에서 가짜 폴더로 내보내기를 시험한다. scripts/capcut-e2e.mjs)
+export const CAPCUT_DATA = process.env.SHORTS_CAPCUT_DIR
+  ? process.env.SHORTS_CAPCUT_DIR
+  : IS_WIN
+  ? path.join(process.env.LOCALAPPDATA || path.join(HOME, 'AppData', 'Local'), 'CapCut', 'User Data')
+  : path.join(HOME, 'Movies', 'CapCut', 'User Data');
 
 // 채팅으로 내려받게 허용하는 폴더
 export const SERVE_ROOTS = [STUDIO_PATH, WORK_PATH];

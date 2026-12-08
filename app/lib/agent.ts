@@ -21,7 +21,7 @@ import { typecastKey, typecastSpeech, TYPECAST_KEY_FILE } from './typecast';
 import { fishKey, fishSpeech, fishVoices } from './fish';
 import { generateImage, generateImages, generateSpeech, generateMusic, generateVideos, higgsfieldRegistered, KLING_CREDITS_PER_5S } from './higgsfield';
 import {
-  HOME, STUDIO_PATH, WORK_PATH, CAPCUT_DRAFTS, SKILL_PYTHON,
+  HOME, STUDIO_PATH, WORK_PATH,
   type Attachment, type Reply, type FileKind, nfc, short, exists, fmtSize,
 } from './paths';
 
