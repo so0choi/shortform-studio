@@ -48,10 +48,13 @@ const probeSeconds = (file: string) =>
 // 윈도우에서는 curl 의 명령줄(-d '…')에 넣은 한글이 CP949 로 바뀌어 깨진다 (예: "스킬 찾기" → "��ų ã��").
 // printf 는 Bash 안에서 바로 실행돼 UTF-8 그대로 넘어가므로, 내용을 printf → 파이프(@-)로 보낸다.
 // (서버도 CP949 를 되살리지만 이모지처럼 CP949 에 없는 글자는 못 살리므로, 처음부터 깨지지 않게 보낸다.)
+// 편집 도구 주소. 실행 파일이 정한 번호(PORT)를 따른다 — 3000번을 다른 프로그램이 쓰고 있어서
+// 다른 번호로 켰을 때 3000번으로 요청을 보내면 엉뚱한 프로그램이 받는다.
+const TOOL_URL = `http://localhost:${process.env.PORT || '3000'}/api/tool`;
 const TOOL_CALL = IS_WIN
-  ? `printf '%s' '{"op":"…", …}' | curl -s -m 590 -X POST http://localhost:3000/api/tool -H 'content-type: application/json; charset=utf-8' --data-binary @-
+  ? `printf '%s' '{"op":"…", …}' | curl -s -m 590 -X POST ${TOOL_URL} -H 'content-type: application/json; charset=utf-8' --data-binary @-
 **윈도우라서 꼭 이 모양(printf … | curl … --data-binary @-)으로 불러.** curl 의 -d 에 한글을 넣으면 글자가 깨져.`
-  : `curl -s -m 590 -X POST http://localhost:3000/api/tool -H 'content-type: application/json' -d '{"op":"…", …}'`;
+  : `curl -s -m 590 -X POST ${TOOL_URL} -H 'content-type: application/json' -d '{"op":"…", …}'`;
 
 export const TOOL_GUIDE = `편집 도구는 Bash 로 이렇게 불러 (오래 걸릴 수 있으니 Bash timeout 은 600000 으로):
 ${TOOL_CALL}
