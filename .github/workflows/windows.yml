@@ -1,5 +1,6 @@
 # 윈도우 자동 검사 (강사용). GitHub 의 윈도우 컴퓨터에서 실제 실행 파일(실행하기 (윈도우).bat)로
-# 처음 설치 → [업데이트] 버튼 → 새 버전으로 다시 켜지기까지 확인한다. 아무것도 배포하지 않는다.
+# 처음 설치 → 캡컷으로 보내기 → [업데이트] 버튼 → 새 버전으로 다시 켜지기까지 확인한다. 아무것도 배포하지 않는다.
+# (캡컷은 가짜 폴더로 시험한다. 캡컷이 프로젝트를 실제로 여는지는 여기서 확인되지 않는다.)
 # 결과: GitHub 저장소 → Actions 탭 → "윈도우 검사"
 name: 윈도우 검사
 
@@ -38,7 +39,7 @@ jobs:
         run: node --test scripts/update.integration.test.mjs
 
   launcher:
-    name: 실행 파일 설치 → 업데이트 버튼 (윈도우)
+    name: 실행 파일 설치 → 캡컷 보내기 → 업데이트 버튼 (윈도우)
     runs-on: windows-latest
     timeout-minutes: 75
     steps:
@@ -46,7 +47,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: 실행 파일로 설치하고 [업데이트] 버튼 확인
+      - name: 실행 파일로 설치하고 캡컷 보내기 · [업데이트] 버튼 확인
         # --hide-node: 컴퓨터에 깔린 Node 를 숨겨 실행 파일이 전용 Node 를 받는 길까지 확인한다
         run: node scripts/launcher-e2e.mjs --work "$env:RUNNER_TEMP\e2e" --hide-node
       - name: 기록 올리기 (실패했을 때 원인 보기)

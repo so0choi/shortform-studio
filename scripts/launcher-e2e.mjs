@@ -2,6 +2,7 @@
 // 실행 파일 끝-끝 시험 (강사용, 배포판에는 안 들어감). 실제 실행 파일(.bat / .command)로
 //   ① 처음 설치하고 켜기 → ② 새 버전이 나온 것처럼 만들기 → ③ 프로그램 화면의 [업데이트] 버튼과 같은 요청 보내기
 //   → ④ 실행 파일이 새 버전으로 바꿔 다시 켜는지 확인한다.
+// ① 뒤에는 캡컷 내보내기도 시험한다 (가짜 캡컷 폴더로. 자세한 것은 capcut-e2e.mjs).
 // GitHub Actions 의 윈도우 컴퓨터에서 돌리려고 만들었다(.github/workflows/windows.yml). 맥에서도 돈다.
 //
 //   node scripts/launcher-e2e.mjs [--work <임시폴더>] [--port 3000] [--hide-node]
@@ -15,6 +16,7 @@ import http from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { extractZip } from '../app/scripts/ziplib.mjs';
+import { prepareCapcut, checkCapcut } from './capcut-e2e.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const IS_WIN = process.platform === 'win32';
@@ -74,7 +76,10 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const UPDATE_URL = `http://127.0.0.1:${server.address().port}/latest.json`;
 
 // ── 3. 실행 파일로 켜기 ──
-const env = { ...process.env, SHORTS_UPDATE_URL: UPDATE_URL, SHORTS_STUDIO_DIR: path.join(WORK, 'studio'), SHORTS_NO_BROWSER: '1', SHORTS_PORT: String(PORT) };
+const STUDIO = path.join(WORK, 'studio');
+const CAPCUT = path.join(WORK, '가짜 캡컷', 'User Data');
+prepareCapcut(CAPCUT); // 프로그램이 켜지기 전에 폴더가 있어야 한다
+const env = { ...process.env, SHORTS_UPDATE_URL: UPDATE_URL, SHORTS_STUDIO_DIR: STUDIO, SHORTS_CAPCUT_DIR: CAPCUT, SHORTS_NO_BROWSER: '1', SHORTS_PORT: String(PORT) };
 // Claude Code 설치는 시험하지 않는다(외부 설치 스크립트). 가짜 claude 를 PATH 앞에 둔다.
 const fakeBin = path.join(WORK, 'fakebin');
 fs.mkdirSync(fakeBin, { recursive: true });
@@ -151,6 +156,9 @@ try {
   check(first.canRestart === true, '실행 파일이 [업데이트] 버튼을 지원한다고 알림 (SHORTS_LAUNCHER=2)');
   if (flag('hide-node')) check(fs.existsSync(path.join(ROOT, '.runtime', 'node', IS_WIN ? 'node.exe' : 'bin/node')), '전용 Node(.runtime/node)를 받아서 씀');
   check(fs.existsSync(path.join(ROOT, 'app', '.installed')), '설치 완료 표시(app/.installed)');
+
+  // ①-2 캡컷으로 보내기 (설치본에 든 ffmpeg 로 시험 영상을 만든다)
+  await checkCapcut({ port: PORT, studio: STUDIO, capcutDir: CAPCUT, ffmpeg: path.join(ROOT, 'app', 'node_modules', 'ffmpeg-static', IS_WIN ? 'ffmpeg.exe' : 'ffmpeg'), check, say });
 
   // ② 새 버전이 나온 것처럼
   for (const f of fs.readdirSync(serveNew)) fs.copyFileSync(path.join(serveNew, f), path.join(served, f));
