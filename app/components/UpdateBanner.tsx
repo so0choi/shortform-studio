@@ -2,7 +2,10 @@
 
 // 새 버전이 나오면 화면 오른쪽 위에 알려 주고, [지금 업데이트] 를 누르면 프로그램이 잠깐 꺼졌다가
 // 새 버전으로 다시 켜진다(실행기가 한다). 수강생은 까만 창(터미널)을 만질 필요가 없다.
+// 켤 때 자동으로 새 버전이 된 경우(실행 파일·맥 앱 모두 켤 때 받아 둔 새 버전으로 바꾼다)에도
+// "새 버전으로 바뀌었어요" 를 한 번 알려 준다 — 버튼을 기다리던 사람이 헷갈리지 않게.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { autoUpdatedNotice } from '@/lib/updateNotice';
 
 interface Info {
   current: string;
@@ -13,9 +16,15 @@ interface Info {
   blocked?: string;
   failed?: string;
   lastResult?: { version: string; ok: boolean; reason: string; retry: boolean; at: string };
+  desktop?: boolean;
 }
 type Phase = 'idle' | 'confirm' | 'sending' | 'updating';
 
+const SEEN_KEY = 'shorts-update-seen'; // "바뀌었어요" 를 이미 보여 준 버전 (껐다 켜도 남게 localStorage)
+const seen = {
+  get: () => { try { return localStorage.getItem(SEEN_KEY) || ''; } catch { return ''; } },
+  set: (v: string) => { try { localStorage.setItem(SEEN_KEY, v); } catch {} },
+};
 const UPDATING_KEY = 'shorts-updating'; // 업데이트를 시작한 화면이 새로고침 뒤 결과를 보여 주려고 남겨 둔다
 const LATER_KEY = 'shorts-update-later';
 const RECHECK_MS = 30 * 60 * 1000;
@@ -56,9 +65,21 @@ export default function UpdateBanner() {
   const init = useCallback(async () => {
     const from = store.get(UPDATING_KEY);
     const next = await load(Boolean(from));
-    if (!from || !next) return;
+    if (!next) return;
+    if (!from) {
+      // 켤 때 자동으로 새 버전이 됐으면(최근 24시간 안의 성공 기록이 지금 버전) 한 번만 알려 준다
+      const text = autoUpdatedNotice(next, seen.get());
+      if (text) {
+        seen.set(next.current);
+        setResult({ ok: true, text });
+      }
+      return;
+    }
     store.del(UPDATING_KEY);
-    if (next.current !== from) setResult({ ok: true, text: `새 버전(${next.current})으로 바꿨어요!` });
+    if (next.current !== from) {
+      seen.set(next.current);
+      setResult({ ok: true, text: `새 버전(${next.current})으로 바꿨어요!` });
+    }
     else setResult({ ok: false, text: `업데이트를 마치지 못해서 지금 버전(${next.current})으로 켰어요.${next.lastResult?.reason ? ` (${next.lastResult.reason})` : ''}` });
   }, [load]);
   useEffect(() => {
@@ -115,9 +136,9 @@ export default function UpdateBanner() {
           <div className="mx-auto mb-4 h-10 w-10 rounded-full border-4 border-gray-200 border-t-[#fee500] animate-spin" />
           <p className="font-bold text-gray-900">새 버전으로 바꾸고 있어요</p>
           <p className="mt-2 text-sm text-gray-600 leading-relaxed">
-            보통 2~5분, 길면 10분쯤 걸려요. 끝나면 이 화면이 저절로 새로고침돼요.
+            {info?.desktop ? '보통 1~2분 걸려요.' : '보통 2~5분, 길면 10분쯤 걸려요.'} 끝나면 이 화면이 저절로 새로고침돼요.
             <br />
-            이 화면과 까만 창(터미널)은 닫지 말고 그대로 두세요.
+            {info?.desktop ? '이 창은 닫지 말고 그대로 두세요.' : '이 화면과 까만 창(터미널)은 닫지 말고 그대로 두세요.'}
           </p>
           {slow && (
             <p className="mt-3 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-relaxed">
@@ -173,7 +194,7 @@ export default function UpdateBanner() {
       ) : phase === 'confirm' || phase === 'sending' ? (
         <>
           <p className="mt-2 text-xs text-gray-700 leading-relaxed bg-yellow-50 border border-yellow-200 rounded-lg px-3 py-2">
-            업데이트하는 동안(2~5분) 프로그램이 잠깐 꺼졌다 켜져요. 만들고 있는 영상이 있으면 끝난 뒤에 눌러 주세요. 만든 영상과 대화는 그대로 남아요.
+            업데이트하는 동안({info.desktop ? '1~2분' : '2~5분'}) 프로그램이 잠깐 꺼졌다 켜져요. 만들고 있는 영상이 있으면 끝난 뒤에 눌러 주세요. 만든 영상과 대화는 그대로 남아요.
           </p>
           <div className="mt-3 flex gap-2">
             <button onClick={start} disabled={phase === 'sending'} className="px-4 py-2 rounded-lg bg-[#fee500] text-gray-900 text-sm font-bold hover:brightness-95 disabled:opacity-50">

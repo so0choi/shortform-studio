@@ -24,6 +24,7 @@ export interface UpdateInfo {
   failed?: string; // 이 버전은 지난번에 실패해서 다시 시도하지 않음 (원인)
   lastResult?: { version: string; ok: boolean; reason: string; retry: boolean; at: string };
   skipped?: 'dev' | 'off' | 'offline';
+  desktop?: boolean; // 맥 앱(desktop/)으로 켰음 — 까만 창이 없으니 안내 문구가 다르다
 }
 
 interface Latest { version?: unknown; notes?: unknown; minUpdater?: unknown; message?: unknown }
@@ -73,7 +74,7 @@ export async function updateInfo(force = false): Promise<UpdateInfo> {
   const canRestart = process.env.SHORTS_LAUNCHER === '2';
   const state = readState();
   const last = state.last && Date.now() - (state.last.ts || 0) < RECENT_MS ? { version: state.last.version, ok: state.last.ok, reason: state.last.reason, retry: state.last.retry, at: state.last.at } : undefined;
-  const base: UpdateInfo = { current: label(current), available: false, canRestart, lastResult: last ? { ...last, version: label(last.version) } : undefined };
+  const base: UpdateInfo = { current: label(current), available: false, canRestart, desktop: process.env.SHORTS_DESKTOP === '1', lastResult: last ? { ...last, version: label(last.version) } : undefined };
 
   // 업데이터가 건너뛰는 경우와 똑같이 맞춘다
   if (exists(path.join(ROOT, '.git')) || exists(path.join(APP, '.git'))) return { ...base, skipped: 'dev' };
