@@ -5,6 +5,7 @@ import path from 'path';
 import { execFile, spawn, type ChildProcess } from 'child_process';
 import { HOME, IS_WIN, findClaude, toolEnv } from './platform';
 import { SETTINGS_PATH, STUDIO_PATH } from './paths';
+import { findLoginUrl, taskSpawn } from './taskSpawn';
 
 export const HF_URL = 'https://mcp.higgsfield.ai/mcp';
 export const HF_NAME = 'higgsfield';
@@ -124,18 +125,10 @@ export interface TaskState {
 const store = globalThis as unknown as { __shortsSetupTask?: { state: TaskState; child?: ChildProcess } };
 export const currentTask = (): TaskState | null => store.__shortsSetupTask?.state || null;
 
-// tty: 터미널(대화형 창)에서만 도는 명령. `claude mcp login` 은 출력을 파이프로 받으면
-// "this isn't an interactive terminal" 로 바로 끝나 버려서, 진짜 터미널을 붙여 준다.
-//  · 윈도우: `start /wait` 로 새 콘솔 창에서 띄우고 끝날 때까지 기다린다. 출력은 못 읽는다.
-//    (detached + stdio:'ignore' 는 새 창이 떠도 입출력이 NUL 이라 여전히 터미널이 아니다)
-//  · 맥: /usr/bin/script 로 가짜 터미널(pty)을 붙인다. 출력도 그대로 읽힌다.
+// 실제로 어떻게 띄우는지는 taskSpawn.ts (맥은 가짜 터미널, 윈도우는 새 콘솔 창)
 function spawnTask(cmd: string, args: string[], tty: boolean): ChildProcess {
-  if (tty && IS_WIN) {
-    const line = `/d /s /c "start "Shorts Studio" /wait "${cmd}" ${args.map((a) => (/[\s"]/.test(a) ? `"${a}"` : a)).join(' ')}"`;
-    return spawn(process.env.ComSpec || 'cmd.exe', [line], { env: env(), cwd: HOME, windowsHide: true, windowsVerbatimArguments: true });
-  }
-  if (tty) return spawn('/usr/bin/script', ['-q', '/dev/null', cmd, ...args], { env: env(), cwd: HOME });
-  return spawn(cmd, args, { env: env(), windowsHide: true, cwd: HOME });
+  const plan = taskSpawn(cmd, args, tty, IS_WIN);
+  return spawn(plan.file, plan.args, { env: env(), cwd: HOME, ...plan.options });
 }
 
 function run(kind: TaskKind, cmd: string, args: string[], timeoutMs: number, after?: (ok: boolean, out: string) => Promise<boolean> | boolean, tty = false): TaskState {
@@ -151,7 +144,7 @@ function run(kind: TaskKind, cmd: string, args: string[], timeoutMs: number, aft
   const timer = setTimeout(() => child.kill(), timeoutMs);
   const onData = (chunk: Buffer) => {
     out = (out + chunk.toString()).slice(-8000);
-    const url = out.match(/https:\/\/[^\s"'<>]+/g)?.find((u) => /oauth|authorize|login|auth/i.test(u));
+    const url = findLoginUrl(out);
     if (url && !state.url) state.url = url;
   };
   child.stdout?.on('data', onData);
