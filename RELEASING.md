@@ -4,6 +4,12 @@
 켜 둔 프로그램은 15~30분 안에 화면 오른쪽 위에 **[지금 업데이트]** 버튼을 띄웁니다. 누르면 서버가 `ROOT/.update-requested` 를 만들고 스스로 꺼지고, 실행기(`.command`/`.bat`)가 그 파일을 보고 업데이터를 돌린 뒤 다시 켭니다(`app/lib/selfUpdate.ts`, `app/components/UpdateBanner.tsx`).
 이 문서는 새 버전을 올리는 순서입니다. 수강생에게 나눠 주는 폴더에는 들어가지 않습니다(`scripts/`, `dist/` 도 마찬가지).
 
+## 수강생 화면에 보이는 것
+
+- 켜 둔 동안 새 버전이 나오면 **🎁 [지금 업데이트]** 버튼이 뜬다.
+- 켤 때 자동으로 새 버전이 되면(실행 파일·맥 앱 모두) 버튼 대신 **"✅ 새 버전(vN)으로 바뀌었어요! 업데이트 버튼을 누르지 않아도 돼요"** 가 한 번 뜬다(`app/lib/updateNotice.ts`, 업데이터가 남긴 `.update-state.json` 의 성공 기록을 읽음).
+- 공지할 때는 "버튼이 뜨면 누르고, 안 뜨면 이미 새 버전으로 바뀐 것"이라고 쓴다.
+
 ## 한눈에
 
 Claude Code 에서 **"업데이트 배포해줘"** (또는 `/release`) 라고 하면 아래 순서를 전부 대신 합니다(`.claude/skills/release/SKILL.md`). push·공개 전에는 꼭 확인을 받습니다.
@@ -23,11 +29,19 @@ node scripts/release.mjs --publish       # 2) 만들고 GitHub 에 올리기 (gh
      - `program-v<번호>.zip` — 자동 업데이트가 받는 프로그램. `node_modules`·`.next*`·`demo`·`.env*` 는 빠집니다.
      - `latest.json` — `{ version, file, size, sha256, notes, minUpdater? , message? }`
      - `숏폼스튜디오_v<번호>.zip` — **전체 배포판**. 실행기 + 안내 + `app`(예시 자료 `app/demo` 포함).
+     - `desktop-v<번호>-darwin-arm64.zip` — **맥 앱(`desktop/`) 자동 업데이트용**. 미리 조립(부품 설치·빌드)까지 끝낸 프로그램이라 수강생 맥에서는 받아서 풀기만 한다. Apple 실리콘 맥에서 돌릴 때만 만들어지고(2~4분), `latest.json` 의 `desktop["darwin-arm64"] = { file, size, sha256, minShell }` 에 적힌다. 예시 자료는 넣지 않는다. 건너뛰려면 `--no-desktop`.
    - 스크립트가 만든 zip 을 다시 읽어 이름(NFC)·UTF-8 표시·CRC 를 확인하고, 맥에서는 `ditto -x -k` 로 풀어 봅니다. 문제가 있으면 멈춥니다.
 3. 변경을 커밋하고 push 합니다(`app/VERSION` 포함). **예시 자료(`app/demo`)는 절대 git 에 넣지 않습니다** — `.gitignore` 로 막혀 있으니 풀지 마세요. 예시 자료는 전체 배포판(드라이브)에만 들어갑니다.
 4. 올리기: `node scripts/release.mjs --publish` (= `gh release create v<번호> dist/program-v<번호>.zip dist/latest.json --repo so0choi/shortform-studio`). 대상 저장소는 `app/release.json` 의 `repo` 입니다.
    - 올리고 나면 수강생이 다음에 실행 파일을 켤 때 자동으로 받아 갑니다.
 5. 전체 배포판 `숏폼스튜디오_v<번호>.zip` 은 **구글 드라이브로 직접** 나눠 줍니다(신규 수강생·자동 업데이트를 못 받는 사람용).
+
+## 맥 앱 (desktop/)
+
+- 앱은 `cd desktop && npm run dist:mac` 으로 만든 dmg 를 드라이브로 나눠 준다. 만드는 법·구조는 `desktop/README.md`.
+- 자동 업데이트(실행 파일과 같은 규칙): 켜 둔 동안 위 `desktop-…zip` 을 미리 받아 두고, **다음에 켤 때 자동으로** 새 버전으로 바꾼다(인터넷이 없어도 됨). 켜 둔 채로 바로 바꾸고 싶으면 같은 **[지금 업데이트]** 버튼을 누른다(1~2분).
+- Electron 껍데기 자체를 바꿔야 하는 큰 변경이면 `desktop/package.json` 의 `shellVersion` 을 올려 새 dmg 를 만들고, 릴리스는 그대로 올린다. 옛 앱은 `minShell` 을 보고 "새 설치 파일로 다시 설치해 주세요" 만 보여 준다(`--min-shell N` 으로 직접 정할 수도 있다).
+- 시험: `cd desktop && npm test`(업데이트 로직) · `npm run e2e`(만든 앱을 실제로 켜서 시연·힉스필드 버튼·업데이트까지).
 
 ## 윈도우 자동 검사
 

@@ -18,3 +18,8 @@ dist/
 
 # Ouroboros 작업 기록
 .ouroboros/
+
+# 데스크톱 앱 빌드 결과물
+desktop/node_modules/
+desktop/build/
+desktop/dist/

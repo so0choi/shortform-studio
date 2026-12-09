@@ -63,6 +63,7 @@ node scripts/release.mjs [--version N] --notes "<노트>"
 ```
 
 `dist/` 에 `program-vN.zip`, `latest.json`, `숏폼스튜디오_vN.zip` 이 생기고 검증까지 통과해야 한다.
+Apple 실리콘 맥에서 돌리면 **맥 앱(desktop/) 자동 업데이트용** `desktop-vN-darwin-arm64.zip`(약 150MB, 미리 조립한 프로그램)도 만들고 `latest.json` 의 `desktop` 에 적는다. 조립에 2~4분 걸린다. 맥 앱을 나눠 주지 않았으면 `--no-desktop` 으로 건너뛸 수 있다(그러면 맥 앱 수강생은 이 버전을 받지 못한다).
 
 ## 5. 사용자 확인 (반드시)
 

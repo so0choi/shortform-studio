@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>숏폼 스튜디오</title>
+<style>
+  html, body { margin: 0; height: 100%; font-family: -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; background: #fafafa; color: #222; }
+  .box { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; padding: 0 32px; }
+  h1 { font-size: 28px; margin: 0; }
+  p { font-size: 18px; margin: 0; color: #555; line-height: 1.6; white-space: pre-line; }
+  .spin { width: 44px; height: 44px; border: 5px solid #ddd; border-top-color: #111; border-radius: 50%; animation: s 0.9s linear infinite; }
+  .err .spin { display: none; }
+  .err p { color: #b42318; }
+  @keyframes s { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="box" id="box">
+  <div class="spin"></div>
+  <h1>숏폼 스튜디오</h1>
+  <p id="msg">프로그램을 켜고 있어요. 잠시만 기다려 주세요.</p>
+</div>
+<script>
+  // main.js 가 주소 뒤 #글자 로 안내 문구를 바꾼다
+  function show() {
+    const raw = decodeURIComponent(location.hash.slice(1));
+    if (!raw) return;
+    const err = raw.startsWith('!');
+    document.getElementById('msg').textContent = err ? raw.slice(1) : raw;
+    document.getElementById('box').classList.toggle('err', err);
+  }
+  window.addEventListener('hashchange', show);
+  show();
+</script>
+</body>
+</html>

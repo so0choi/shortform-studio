@@ -6,11 +6,13 @@
 //   node scripts/release.mjs --notes "바뀐 점"    → latest.json 에 적을 설명
 //   node scripts/release.mjs --min-updater 2 --message "새 압축 파일을 다시 받아 주세요"
 //   node scripts/release.mjs --publish           → 만든 뒤 GitHub Releases 에 올린다 (gh 필요)
+//   node scripts/release.mjs --no-desktop        → 맥 앱(데스크톱)용 업데이트 zip 을 만들지 않는다
 //
 // 만들어지는 것 (ROOT/dist/):
 //   program-v<번호>.zip     자동 업데이트가 받는 프로그램 (app/ 내용 + root/ 아래 안내 문서)
 //   latest.json             "최신 버전은 이것" 안내 파일
 //   숏폼스튜디오_v<번호>.zip  수강생에게 직접 나눠 주는 전체 배포판 (실행기 + 안내 + app + 예시 자료 demo)
+//   desktop-v<번호>-darwin-arm64.zip  맥 앱(desktop/)이 자동 업데이트로 받는 미리 조립한 프로그램 (Apple 실리콘 맥에서 만들 때만)
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -95,6 +97,23 @@ const latest = {
   sha256: crypto.createHash('sha256').update(buf).digest('hex'),
   notes: opt('notes') || tag,
 };
+// 2-1) 맥 앱용 미리 조립한 프로그램 (desktop/scripts/prepare-app.mjs). 수강생 맥에서는 받아서 풀기만 한다.
+const DESKTOP_KEY = `${process.platform}-${process.arch}`;
+let desktopZip = '';
+if (flag('no-desktop')) console.log('맥 앱용 업데이트 zip: 만들지 않음 (--no-desktop)');
+else if (!fs.existsSync(path.join(ROOT, 'desktop', 'scripts', 'prepare-app.mjs'))) console.log('맥 앱용 업데이트 zip: desktop/ 폴더가 없어서 건너뛰어요');
+else if (DESKTOP_KEY !== 'darwin-arm64') console.log(`맥 앱용 업데이트 zip: 이 컴퓨터(${DESKTOP_KEY})에서는 만들 수 없어요 — Apple 실리콘 맥에서 만들어 주세요`);
+else {
+  desktopZip = path.join(DIST, `desktop-${tag}-${DESKTOP_KEY}.zip`);
+  const work = path.join(DIST, '.desktop-build');
+  console.log('\n맥 앱용 프로그램을 조립하고 있어요 (2~4분)...');
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'desktop', 'scripts', 'prepare-app.mjs'), '--out', work, '--version', version, '--no-demo', '--zip', desktopZip], { stdio: 'inherit' });
+  fs.rmSync(work, { recursive: true, force: true });
+  if (r.status !== 0 || !fs.existsSync(desktopZip)) die('맥 앱용 프로그램을 조립하지 못했어요. --no-desktop 으로 건너뛸 수 있어요');
+  const dbuf = fs.readFileSync(desktopZip);
+  const shellVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'desktop', 'package.json'), 'utf8')).shellVersion || 1;
+  latest.desktop = { [DESKTOP_KEY]: { file: path.basename(desktopZip), size: dbuf.length, sha256: crypto.createHash('sha256').update(dbuf).digest('hex'), minShell: Number(opt('min-shell') || shellVersion) } };
+}
 if (opt('min-updater')) { latest.minUpdater = Number(opt('min-updater')); latest.message = opt('message') || '이번 업데이트는 자동으로 받을 수 없어요. 새 압축 파일을 다시 받아 설치해 주세요.'; }
 fs.writeFileSync(latestJson, JSON.stringify(latest, null, 2) + '\n');
 // 3) 전체 배포판
@@ -137,7 +156,7 @@ if (process.platform === 'darwin') {
 if (problems.length) die(`검증에서 문제가 나왔어요:\n - ${problems.join('\n - ')}`);
 
 const mb = (p) => (fs.statSync(p).size / 1024 / 1024).toFixed(1);
-console.log(`\n만들었어요 (dist/):\n  ${programName} (${mb(programZip)}MB)\n  latest.json\n  ${fullName} (${mb(fullZip)}MB)`);
+console.log(`\n만들었어요 (dist/):\n  ${programName} (${mb(programZip)}MB)\n  latest.json\n  ${fullName} (${mb(fullZip)}MB)${desktopZip ? `\n  ${path.basename(desktopZip)} (${mb(desktopZip)}MB)` : ''}`);
 
 // ── 올리기 ──
 if (!flag('publish')) {
@@ -146,7 +165,7 @@ if (!flag('publish')) {
 }
 if (!repo) die('app/release.json 에 repo 가 없어요');
 console.log(`\nGitHub(${repo})에 ${tag} 릴리스를 올립니다...`);
-const r = spawnSync('gh', ['release', 'create', tag, programZip, latestJson, '--repo', repo, '--title', tag, '--notes', latest.notes], { stdio: 'inherit' });
+const r = spawnSync('gh', ['release', 'create', tag, programZip, latestJson, ...(desktopZip ? [desktopZip] : []), '--repo', repo, '--title', tag, '--notes', latest.notes], { stdio: 'inherit' });
 if (r.status !== 0) die('gh release create 가 실패했어요');
 fs.writeFileSync(versionFile, `${version}\n`);
 console.log(`app/VERSION 을 ${version} (${tag}) 으로 바꿨어요. 이 변경을 커밋해 두세요.`);

@@ -1,0 +1,65 @@
+{
+  "name": "shortform-studio-desktop",
+  "productName": "숏폼 스튜디오",
+  "version": "0.1.0",
+  "private": true,
+  "description": "숏폼 스튜디오 데스크톱 앱 (Electron 으로 app/ 을 감싼 것)",
+  "main": "main.js",
+  "scripts": {
+    "prepare-app": "node scripts/prepare-app.mjs",
+    "start": "electron .",
+    "dist:mac": "node scripts/prepare-app.mjs && electron-builder --mac dir && node scripts/make-dmg.mjs",
+    "test": "node --test \"tests/*.test.js\"",
+    "e2e": "node scripts/app-e2e.mjs"
+  },
+  "devDependencies": {
+    "electron": "^45.6.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "kr.shortform.studio",
+    "productName": "ShortformStudio",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "updater.js",
+      "loading.html",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/app",
+        "to": "app",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "build/app/node_modules",
+        "to": "app/node_modules",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.video",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "CFBundleDisplayName": "숏폼 스튜디오"
+      }
+    }
+  },
+  "shellVersion": 1
+}

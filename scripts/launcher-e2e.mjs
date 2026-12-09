@@ -42,7 +42,7 @@ const CURRENT = fs.readFileSync(path.join(REPO, 'app', 'VERSION'), 'utf8').trim(
 const OLD = /^[1-9]\d{0,3}$/.test(CURRENT) ? String(Number(CURRENT) + 1) : '3';
 const NEW = String(Number(OLD) + 1);
 function release(version) {
-  const r = spawnSync(process.execPath, ['scripts/release.mjs', '--version', String(version), '--notes', `시험용 v${version}`], { cwd: REPO, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['scripts/release.mjs', '--version', String(version), '--notes', `시험용 v${version}`, '--no-desktop'], { cwd: REPO, encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`release v${version} 실패\n${r.stdout}\n${r.stderr}`);
 }
 const serveOld = path.join(WORK, `serve${OLD}`);
