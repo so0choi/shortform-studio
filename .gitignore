@@ -23,3 +23,6 @@ dist/
 desktop/node_modules/
 desktop/build/
 desktop/dist/
+
+# 수강생 문의 분석 등 내부 자료 — 공개 저장소에 올리지 않는다
+docs/수강생-문의-분석-*.md

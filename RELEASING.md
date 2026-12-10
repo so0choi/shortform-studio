@@ -1,7 +1,7 @@
 # 릴리스 만드는 법 (강사용)
 
 수강생 PC 는 실행 파일을 켤 때마다 GitHub Releases 의 `latest.json` 을 보고 새 버전을 받아 갑니다.
-켜 둔 프로그램은 15~30분 안에 화면 오른쪽 위에 **[지금 업데이트]** 버튼을 띄웁니다. 누르면 서버가 `ROOT/.update-requested` 를 만들고 스스로 꺼지고, 실행기(`.command`/`.bat`)가 그 파일을 보고 업데이터를 돌린 뒤 다시 켭니다(`app/lib/selfUpdate.ts`, `app/components/UpdateBanner.tsx`).
+켜 둔 프로그램은 15~30분 안에 화면 오른쪽 아래에 **[지금 업데이트]** 버튼을 띄웁니다. 누르면 서버가 `ROOT/.update-requested` 를 만들고 스스로 꺼지고, 실행기(`.command`/`.bat`)가 그 파일을 보고 업데이터를 돌린 뒤 다시 켭니다(`app/lib/selfUpdate.ts`, `app/components/UpdateBanner.tsx`).
 이 문서는 새 버전을 올리는 순서입니다. 수강생에게 나눠 주는 폴더에는 들어가지 않습니다(`scripts/`, `dist/` 도 마찬가지).
 
 ## 수강생 화면에 보이는 것
