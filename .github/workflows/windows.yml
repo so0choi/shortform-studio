@@ -1,5 +1,6 @@
 # 윈도우 자동 검사 (강사용). GitHub 의 윈도우 컴퓨터에서 실제 실행 파일(실행하기 (윈도우).bat)로
 # 처음 설치 → 캡컷으로 보내기 → [업데이트] 버튼 → 새 버전으로 다시 켜지기까지 확인한다. 아무것도 배포하지 않는다.
+# 저장·편집은 실제 Claude Code 로 따로 확인한다 (AI 만 가짜라 로그인·크레딧이 필요 없다).
 # (캡컷은 가짜 폴더로 시험한다. 캡컷이 프로젝트를 실제로 여는지는 여기서 확인되지 않는다.)
 # 결과: GitHub 저장소 → Actions 탭 → "윈도우 검사"
 name: 윈도우 검사
@@ -37,6 +38,34 @@ jobs:
         run: npm test
       - name: 업데이터 통합 시험 (폴더 맞바꾸기 등)
         run: node --test scripts/update.integration.test.mjs
+
+  edit-tool:
+    name: 저장·편집 (윈도우, Claude Code ${{ matrix.claude }})
+    runs-on: windows-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        claude: ['2.1.346', latest] # 2.1.346: 수강생이 저장이 막힌다고 알려 준 버전
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: 프로그램 조립
+        working-directory: app
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: 이미지·기획안 저장 → 모션그래픽 → 합치기·자막
+        run: node scripts/mcp-e2e.mjs --versions ${{ matrix.claude }} --work "$env:RUNNER_TEMP\mcp"
+      - name: 기록 올리기 (실패했을 때 원인 보기)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: edit-tool-logs-${{ matrix.claude }}
+          path: ${{ runner.temp }}/mcp/server-0.log
+          if-no-files-found: ignore
 
   launcher:
     name: 실행 파일 설치 → 캡컷 보내기 → 업데이트 버튼 (윈도우)
