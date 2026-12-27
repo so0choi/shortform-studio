@@ -1,7 +1,7 @@
 // 에이전트 두뇌: Claude(Opus 5.5)가 Higgsfield 도구를 직접 쥐고, 이 Mac 의 편집 도구를 불러 가며 스스로 일한다.
 // 예전 방식(글만 쓰고 정해진 동작만 실행)과 달리, 대화 맥락을 기억하고(세션 이어가기) 상황에 맞게 판단한다.
 import fs from 'fs/promises';
-import { IS_WIN, findClaude, toolEnv, promptFile, slashPaths } from './platform';
+import { findClaude, toolEnv, promptFile, slashPaths } from './platform';
 import { agentModel } from './status';
 import path from 'path';
 import os from 'os';
@@ -11,13 +11,14 @@ import { GUIDE_DIR, HOME, OUT_DIR, PLAN_DIR, STUDIO_PATH, UPLOAD_DIR, exists, ty
 import { attach } from './engine';
 import { updateProject, loadProject } from './project';
 import { TOOL_GUIDE } from './tools';
+import { MCP_TIMEOUT_MS, MCP_TOOL_NAME, mcpConfig } from './mcp';
 import { insideStudio, resolveAttachPath, parseAgentJson, droppedFilesNotice } from './pathSafe';
 import { higgsfieldKey, withHiggsfieldKey } from './connect';
 
 export const AGENT_MODEL = process.env.SHORTS_AGENT_MODEL || 'claude-opus-5-5';
 const SESSION_FILE = path.join(STUDIO_PATH, '세션.json');
 
-// 편집 도구(/api/tool)가 진행 상황을 채팅 말풍선에 보여 줄 수 있게, 지금 돌고 있는 작업의 진행 함수를 걸어 둔다
+// 편집 도구(/api/mcp)가 진행 상황을 채팅 말풍선에 보여 줄 수 있게, 지금 돌고 있는 작업의 진행 함수를 걸어 둔다
 const hook = globalThis as unknown as { __shortsAgentProgress?: Progress };
 export const agentProgress: Progress = (text, percent) => hook.__shortsAgentProgress?.(text, percent);
 
@@ -343,7 +344,8 @@ const TOOL_LABEL: Array<[RegExp, string]> = [
   [/media_upload|media_confirm/, '기준 이미지를 올리는 중이에요'],
   [/models_explore|list_voices/, '쓸 수 있는 모델을 확인하는 중이에요'],
   [/^Read$|^Glob$|^Grep$/, '파일을 살펴보는 중이에요'],
-  [/^Bash$/, '편집 도구를 쓰는 중이에요'],
+  [new RegExp(`^${MCP_TOOL_NAME}$`), '편집 도구를 쓰는 중이에요'],
+  [/^Bash$/, '파일을 준비하는 중이에요'],
 ];
 
 interface Msg {
@@ -401,7 +403,8 @@ export async function runAgent(messages: Msg[], progress: Progress): Promise<Rep
     '-p',
     '--model', await agentModel(),
     '--system-prompt-file', promptFile(withHiggsfieldKey(slashPaths(SYSTEM), hfKey)),
-    '--allowedTools', [...HF.map((t) => withHiggsfieldKey(t, hfKey)),'Bash(curl:*)', ...(IS_WIN ? ['Bash(printf:*)'] : []), 'Bash(ls:*)', 'Bash(ffprobe:*)', 'Read', 'Glob', 'Grep'].join(','),
+    '--mcp-config', promptFile(mcpConfig(process.env.PORT || '3000')),
+    '--allowedTools', [...HF.map((t) => withHiggsfieldKey(t, hfKey)),MCP_TOOL_NAME, 'Bash(curl:*)', 'Bash(ls:*)', 'Bash(ffprobe:*)', 'Read', 'Glob', 'Grep'].join(','),
     '--disallowedTools', 'Edit,Write,NotebookEdit,WebFetch,WebSearch,Task',
     '--add-dir', STUDIO_PATH,
     '--disable-slash-commands',
@@ -410,7 +413,8 @@ export async function runAgent(messages: Msg[], progress: Progress): Promise<Rep
   ];
   if (sessionId) args.push('--resume', sessionId);
 
-  const env = toolEnv(/^(ANTHROPIC_|CLAUDE)/);
+  // 편집 도구의 답을 기다리는 시간도 넉넉히 (영상 편집은 몇 분씩 걸린다)
+  const env = { ...toolEnv(/^(ANTHROPIC_|CLAUDE)/), MCP_TOOL_TIMEOUT: String(MCP_TIMEOUT_MS) };
 
   hook.__shortsAgentProgress = progress;
   progress('생각하고 있어요');

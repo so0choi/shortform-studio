@@ -1,9 +1,10 @@
 // 에이전트(Claude)가 부르는 이 Mac 의 편집 도구들.
 // 에이전트는 Higgsfield 로 이미지·영상·음성을 직접 만들고, 받은 결과를 이 도구들로 내려받고·편집한다.
-// 주소: POST /api/tool  {"op":"…", …}
+// 부르는 길: MCP 도구 (lib/mcp.ts · /api/mcp)  {"op":"…", …}
 import fs from 'fs/promises';
-import { IS_WIN, tool, toolEnv, filterPath, ffCwd, unzipList, unzipPrint, unzipExtract } from './platform';
+import { tool, toolEnv, filterPath, ffCwd, unzipList, unzipPrint, unzipExtract } from './platform';
 import path from 'path';
+import { MCP_TOOL_NAME } from './mcp';
 import { execFile } from 'child_process';
 import type { Progress } from './jobs';
 import { OUT_DIR, PLAN_DIR, UPLOAD_DIR, FONTS_DIR, STUDIO_PATH, safeName, uniquePath, kindOf, type Attachment, type Reply } from './paths';
@@ -45,19 +46,8 @@ const probeSeconds = (file: string) =>
     execFile(tool('ffprobe'), ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file], (e, out) => resolve(e ? 0 : Number(out) || 0));
   });
 
-// 윈도우에서는 curl 의 명령줄(-d '…')에 넣은 한글이 CP949 로 바뀌어 깨진다 (예: "스킬 찾기" → "��ų ã��").
-// printf 는 Bash 안에서 바로 실행돼 UTF-8 그대로 넘어가므로, 내용을 printf → 파이프(@-)로 보낸다.
-// (서버도 CP949 를 되살리지만 이모지처럼 CP949 에 없는 글자는 못 살리므로, 처음부터 깨지지 않게 보낸다.)
-// 편집 도구 주소. 실행 파일이 정한 번호(PORT)를 따른다 — 3000번을 다른 프로그램이 쓰고 있어서
-// 다른 번호로 켰을 때 3000번으로 요청을 보내면 엉뚱한 프로그램이 받는다.
-const TOOL_URL = `http://localhost:${process.env.PORT || '3000'}/api/tool`;
-const TOOL_CALL = IS_WIN
-  ? `printf '%s' '{"op":"…", …}' | curl -s -m 590 -X POST ${TOOL_URL} -H 'content-type: application/json; charset=utf-8' --data-binary @-
-**윈도우라서 꼭 이 모양(printf … | curl … --data-binary @-)으로 불러.** curl 의 -d 에 한글을 넣으면 글자가 깨져.`
-  : `curl -s -m 590 -X POST ${TOOL_URL} -H 'content-type: application/json' -d '{"op":"…", …}'`;
-
-export const TOOL_GUIDE = `편집 도구는 Bash 로 이렇게 불러 (오래 걸릴 수 있으니 Bash timeout 은 600000 으로):
-${TOOL_CALL}
+export const TOOL_GUIDE = `편집 도구는 **${MCP_TOOL_NAME}** 도구를 직접 호출해서 써. 아래 목록의 {"op":"…", …} 가 그 도구에 넣는 값이야 (op 와 나머지 값을 각각의 칸에 넣고, 목록·숫자는 글자로 감싸지 말고 그대로).
+**Bash 나 curl 로 편집 도구를 부르지 마** — 보안 검사에 막혀서 저장이 안 돼. 앞선 대화에서 curl 로 불렀더라도 이제는 이 도구를 써.
 결과는 {"ok":true|false,"message":"…","files":[{"name","path","kind","duration"}]} 이야. 파일 경로는 항상 전체 경로(/Users/…)로 줘.
 
 - {"op":"save","url":"https://…","name":"컷1"}  Higgsfield 가 만든 이미지·영상·음성 주소를 이 Mac 의 완성본 폴더에 내려받음. **만든 것은 반드시 이걸로 내려받아야** 사용자에게 보여 주고 편집에 쓸 수 있어. name 은 확장자 없이 (예: "캐릭터_컷1", "클링_컷3", "나레이션").
